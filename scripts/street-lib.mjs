@@ -88,13 +88,14 @@ export function nameMatches(qToks, resultName) {
 }
 
 const placeVariants = (s) => fold(s).replace(/\([^)]*\)/g, ' ').split(/\s*[\/]\s*|\s+-\s+/).map((v) => nameTokens('x ' + v)).filter((v) => v.length);
-/** same town (municipality or locality) — "Castellón de la Plana" = "Castelló de la Plana", "Oyón-Oion" = "Oyón" */
+/** same town (municipality or locality), same words — "Castellón de la Plana" = "Castelló de la Plana", "Oyón-Oion" = "Oyón" */
 export function placeMatches(ours, ...theirs) {
   const A = placeVariants(String(ours || '').replace(/-/g, ' / '));
   for (const t of theirs) {
     if (!t) continue;
     for (const b of placeVariants(String(t).replace(/-/g, ' / ').replace(/,\s*(la|el|les|els|los|las|l'|o|a|as|os)\s*$/i, ''))) {
-      for (const a of A) { const n = covered(a, b); if (n >= Math.max(1, Math.ceil(Math.min(a.length, b.length) * 0.67)) && covered(b, a) >= Math.ceil(b.length * 0.5)) return true; }
+      // every word on both sides: "Sevilla" is not "El Cuervo de Sevilla", "Madrid" is not "Humanes de Madrid"
+      for (const a of A) { if (covered(a, b) === a.length && covered(b, a) === b.length) return true; }
     }
   }
   return false;
@@ -132,6 +133,7 @@ const KINDS = new Set(['callejero', 'portal']);
 export async function lookupStreet(addr, town, prov, get) {
   const c = cleanAddr(addr);
   if (!c || !town || c.toks.every((t) => TYPES.has(t))) return null;
+  if (placeMatches(c.street, town)) return null; // the "address" is just the town's name: no street to show
   const r = await tryStreet(c, town, prov, get);
   if (r || !c.num) return r;
   return tryStreet({ ...c, num: null }, town, prov, get); // the house number may be unknown to the address service
@@ -147,7 +149,7 @@ async function tryStreet(c, town, prov, get) {
     if (prov && !placeMatches(prov, r.province)) return null;
     const p = streetPoint(r);
     if (!p || !inSpain(p[0], p[1]) || (p[2] != null && p[2] > MAX_SPAN_M)) return null;
-    return { lat: +p[0].toFixed(5), lng: +p[1].toFixed(5), kind: r.type, span: p[2], name: (r.tip_via ? r.tip_via + ' ' : '') + name, muni: r.muni };
+    return { lat: +p[0].toFixed(5), lng: +p[1].toFixed(5), kind: r.type, span: p[2], name: (r.tip_via ? r.tip_via + ' ' : '') + name, muni: r.muni || '' };
   };
   const first = await get(API + 'find?q=' + encodeURIComponent(q));
   const ok = check(first);
@@ -162,4 +164,23 @@ async function tryStreet(c, town, prov, get) {
     if (r) return r;
   }
   return null;
+}
+
+/**
+ * Second safety net, using our own exact points: when a town (same name and province) has at least 3
+ * exact locations, a street point more than 30 km from their middle is dropped — the street was found
+ * in another place with a similar name. Returns keep(listing, [lat, lng]) → boolean.
+ */
+export function townCheck(exactItems) {
+  const groups = {};
+  for (const x of exactItems) { const k = fold(x.town) + '|' + fold(x.prov); (groups[k] = groups[k] || []).push([x.lat, x.lng]); }
+  const mid = (v) => { v = [...v].sort((a, b) => a - b); return v[v.length >> 1]; };
+  const centre = {};
+  for (const k in groups) if (groups[k].length >= 3) centre[k] = [mid(groups[k].map((p) => p[0])), mid(groups[k].map((p) => p[1]))];
+  return (x, p) => {
+    const c = centre[fold(x.town) + '|' + fold(x.prov)];
+    if (!c) return true;
+    const km = Math.hypot((p[0] - c[0]) * 111, (p[1] - c[1]) * 111 * Math.cos(c[0] * Math.PI / 180));
+    return km <= 30;
+  };
 }

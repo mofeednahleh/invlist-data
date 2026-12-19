@@ -7,7 +7,7 @@
  *   node scripts/geo-streets.mjs data raw/geo-street.json
  *
  * Each address is looked up once and cached in raw/geo-street.json:
- *   "<address|town|province>": [lat, lng, 1]   street found (1 = street, 2 = street number found)
+ *   "<address|town|province>": [lat, lng, 1, muni]   street found (1 = street, 2 = street number found)
  *                               -<day>          not found that day; asked again after 60 days
  * The point is only kept when the street name, town and province all match (see street-lib.mjs).
  * It is written as `sl` ("street location") into the detail files data/b/<id>.json and
@@ -16,7 +16,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { lookupStreet, streetKey } from './street-lib.mjs';
+import { lookupStreet, streetKey, townCheck, inSpain } from './street-lib.mjs';
 
 const [, , dataDir = 'data', cachePath = 'raw/geo-street.json'] = process.argv;
 const BUDGET = (process.env.STREET_BUDGET_MIN ? +process.env.STREET_BUDGET_MIN : 15) * 60 * 1000;
@@ -57,7 +57,7 @@ const todo = new Map();
 for (const x of need) {
   const k = streetKey(x);
   const c = cache[k];
-  if (Array.isArray(c) || (typeof c === 'number' && today + c < 60)) continue; // found, or missed recently
+  if ((Array.isArray(c) && c.length >= 4) || (typeof c === 'number' && today + c < 60)) continue; // found (checked with today's rules), or missed recently
   if (!todo.has(k)) todo.set(k, x);
 }
 console.log(`streets: ${need.length} listings without an exact point, ${todo.size} addresses to look up, ${Object.keys(cache).length} cached`);
@@ -71,7 +71,7 @@ async function worker() {
     const [k, x] = queue.shift();
     try {
       const r = await lookupStreet(x.addr, x.town, x.prov, get);
-      if (r) { cache[k] = [r.lat, r.lng, r.kind === 'portal' ? 2 : 1]; found++; } else { cache[k] = -today; missed++; }
+      if (r) { cache[k] = [r.lat, r.lng, r.kind === 'portal' ? 2 : 1, r.muni]; found++; } else { cache[k] = -today; missed++; }
     } catch (e) {
       errors++;
       if (e.final) console.log('::warning::CartoCiudad refused the request (' + e.message + ') — street locations not updated this run');
@@ -87,11 +87,12 @@ console.log(`streets: looked up ${found + missed} (${found} found, ${missed} not
 
 // write `sl` into detail files (and remove it where the listing now has an exact point or no match)
 let written = 0;
+const keep = townCheck([...bank, ...auctions].filter((x) => x.lat != null && inSpain(x.lat, x.lng)));
 function apply(file, x) {
   if (!fs.existsSync(file)) return;
   const d = read(file);
   const c = x.lat == null && x.addr ? cache[streetKey(x)] : null;
-  const sl = Array.isArray(c) ? [c[0], c[1], c[2]] : null;
+  const sl = Array.isArray(c) && keep(x, c) ? [c[0], c[1], c[2]] : null;
   if (JSON.stringify(d.sl || null) === JSON.stringify(sl)) return;
   if (sl) d.sl = sl; else delete d.sl;
   fs.writeFileSync(file, JSON.stringify(d));
@@ -99,5 +100,5 @@ function apply(file, x) {
 }
 for (const x of bank) apply(path.join(dataDir, 'b', x.id + '.json'), x);
 for (const x of auctions) apply(path.join(dataDir, 'a', x.id + '-' + (x.lot || 1) + '.json'), x);
-const placed = need.filter((x) => Array.isArray(cache[streetKey(x)])).length;
+const placed = need.filter((x) => { const c = cache[streetKey(x)]; return Array.isArray(c) && keep(x, c); }).length;
 console.log(`streets: ${placed} of ${need.length} listings have a street point; ${written} detail files updated`);

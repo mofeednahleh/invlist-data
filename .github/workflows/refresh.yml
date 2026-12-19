@@ -9,6 +9,9 @@ name: Refresh data
 on:
   schedule:
     - cron: '20 5 * * *'   # every day at 05:20 UTC
+  push:
+    branches: [main]
+    paths: ['scripts/**']   # a change to the collectors runs a refresh straight away
   workflow_dispatch:
     inputs:
       bank:
@@ -64,7 +67,7 @@ jobs:
       - name: Street locations (CartoCiudad)
         continue-on-error: true
         env:
-          STREET_BUDGET_MIN: ${{ github.event.inputs.street_minutes || '15' }}
+          STREET_BUDGET_MIN: ${{ github.event.inputs.street_minutes || (github.event_name == 'push' && '75') || '15' }}
         run: node scripts/geo-streets.mjs data raw/geo-street.json
       - name: Map points
         continue-on-error: true
