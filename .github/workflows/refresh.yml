@@ -3,6 +3,7 @@
 # invlist.com reads these files directly, so updates never need a Netlify deploy.
 #   - Auctions (BOE portal): every day
 #   - Bank properties (Altamira, Solvia/Haya): Mondays and Thursdays, or by hand ("bank" = true)
+#   - Street locations (CartoCiudad, IGN/CNIG, CC BY 4.0) for listings that only publish a street
 name: Refresh data
 
 on:
@@ -16,6 +17,9 @@ on:
       sources:
         description: 'Bank sellers to refresh'
         default: 'altamira,solvia'
+      street_minutes:
+        description: 'Minutes for street lookups this run'
+        default: '15'
 
 permissions:
   contents: write
@@ -57,9 +61,14 @@ jobs:
           if [ "${{ github.event.inputs.bank }}" != "true" ] && [ "$DOW" != "1" ] && [ "$DOW" != "4" ]; then echo "Not a bank day"; exit 0; fi
           node scripts/fetch-bank.mjs raw/bank-altamira.json raw/bank-solvia.json
           node scripts/process-bank.mjs raw/bank-altamira.json raw/bank-solvia.json data
+      - name: Street locations (CartoCiudad)
+        continue-on-error: true
+        env:
+          STREET_BUDGET_MIN: ${{ github.event.inputs.street_minutes || '15' }}
+        run: node scripts/geo-streets.mjs data raw/geo-street.json
       - name: Map points
         continue-on-error: true
-        run: node scripts/build-map.mjs data
+        run: node scripts/build-map.mjs data raw/geo-street.json
       - name: Save to the repository
         run: |
           git config user.name  "invlist-bot"

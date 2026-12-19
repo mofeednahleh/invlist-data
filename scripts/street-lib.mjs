@@ -116,6 +116,9 @@ export function streetPoint(res) {
   return [best[0], best[1], Math.round(span * 1000)];
 }
 
+/** cache key for a listing's address */
+export const streetKey = (x) => [x.addr, x.town, x.prov].map(fold).join('|');
+
 export const inSpain = (lat, lng) => lat > 27 && lat < 44.5 && lng > -18.5 && lng < 4.6;
 export const MAX_SPAN_M = 2500; // a street longer than this tells a visitor too little; leave it off
 
@@ -128,7 +131,13 @@ const KINDS = new Set(['callejero', 'portal']);
  */
 export async function lookupStreet(addr, town, prov, get) {
   const c = cleanAddr(addr);
-  if (!c || !town) return null;
+  if (!c || !town || c.toks.every((t) => TYPES.has(t))) return null;
+  const r = await tryStreet(c, town, prov, get);
+  if (r || !c.num) return r;
+  return tryStreet({ ...c, num: null }, town, prov, get); // the house number may be unknown to the address service
+}
+
+async function tryStreet(c, town, prov, get) {
   const q = c.street + (c.num ? ' ' + c.num : '') + ', ' + town;
   const check = (r) => {
     if (!r || !KINDS.has(r.type)) return null;
