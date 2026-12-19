@@ -45,6 +45,9 @@ jobs:
         run: |
           node scripts/fetch-auctions.mjs raw.json
           node scripts/process-auctions.mjs raw.json data
+      - name: Exact auction locations (Catastro)
+        continue-on-error: true
+        run: node scripts/geo-auctions.mjs data raw/geo-rc.json
       - name: Bank properties (Mon/Thu or on request)
         continue-on-error: true
         env:
@@ -54,6 +57,9 @@ jobs:
           if [ "${{ github.event.inputs.bank }}" != "true" ] && [ "$DOW" != "1" ] && [ "$DOW" != "4" ]; then echo "Not a bank day"; exit 0; fi
           node scripts/fetch-bank.mjs raw/bank-altamira.json raw/bank-solvia.json
           node scripts/process-bank.mjs raw/bank-altamira.json raw/bank-solvia.json data
+      - name: Map points
+        continue-on-error: true
+        run: node scripts/build-map.mjs data
       - name: Save to the repository
         run: |
           git config user.name  "invlist-bot"
