@@ -24,7 +24,7 @@ const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const streets = fs.existsSync(streetCache) ? read(streetCache) : {};
 const now = Date.now();
 const r5 = (n) => Math.round(n * 1e5) / 1e5;
-const PX = ['https://cdnsolvproep.solvia.es/uploaded/', 'https://www.altamirainmuebles.com/estaticos/activos/inmuebles/fotos/grandes/', 'https://imagenes.servihabitat.com/sdi/slir/', 'https://storage.googleapis.com/aliseda/ImagenesActivos/'];
+const PX = ['https://cdnsolvproep.solvia.es/uploaded/', 'https://www.altamirainmuebles.com/estaticos/activos/inmuebles/fotos/grandes/', 'https://imagenes.servihabitat.com/sdi/slir/', 'https://alisedaassets.com/cdn-cgi/image/width=480,quality=70,fit=crop,format=auto/https://storage.googleapis.com/aliseda/ImagenesActivos/'];
 const photo = (u) => { if (!u) return null; const i = PX.findIndex((p) => u.startsWith(p)); return i < 0 ? u : '~' + i + u.slice(PX[i].length); };
 // exact point, else street point (if it sits with the town's other properties), else none → [lat, lng, street?]
 let keep = () => true;

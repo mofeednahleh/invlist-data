@@ -167,6 +167,7 @@ function kindAli(tipo, sub) {
   if (tipo === 3 || tipo === 5) return 'edificio';
   return 'otros';
 }
+const ALI_IMG = 'https://alisedaassets.com/cdn-cgi/image/';
 const inES = (la, ln) => la > 27 && la < 44.5 && ln > -18.5 && ln < 4.6;
 for (const x of ali.items || []) {
   if (!x.url || !x.id || !x.price || x.price < 1000) continue;
@@ -181,7 +182,10 @@ for (const x of ali.items || []) {
     price: Math.round(x.price), old: x.old && x.old > x.price ? Math.round(x.old) : null,
     m2: x.m2 && x.m2 > 5 && x.m2 < 1e7 ? x.m2 : null, hab: x.hab || null, banos: x.banos || null,
     lat: inES(lat, lng) ? +lat.toFixed(6) : null, lng: inES(lat, lng) ? +lng.toFixed(6) : null,
-    photos: (x.imgs || []).filter(Boolean), url: x.url, ref: x.rc || x.id, rc: x.rc || null, state,
+    // their originals are camera-size (up to 6000 px): use the resized copies their own site shows
+    photos: (x.imgs || []).filter(Boolean).map((u) => ALI_IMG + 'width=1280,quality=75,format=auto/' + u),
+    thumb: (x.imgs || [])[0] ? ALI_IMG + 'width=480,quality=70,fit=crop,format=auto/' + x.imgs[0] : null,
+    url: x.url, ref: x.rc || x.id, rc: x.rc || null, state,
     occ, promo: !!x.new && x.tipo === 10,
   });
 }
