@@ -13,6 +13,7 @@
  * Rows:  a: [lat, lng, id, lot, type, value, discount, town, ends, street?]
  *        b: [lat, lng, id, type, price, cut, discount, town, photo, street?]
  * Photos starting with "~<n>" begin with meta.px[n] (keeps the file small).
+ * Sellers: Altamira and Aliseda give exact points; Solvia/Haya and Servihabitat give streets.
  */
 import fs from 'node:fs';
 import path from 'node:path';
