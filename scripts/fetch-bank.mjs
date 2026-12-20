@@ -10,8 +10,8 @@
  * Servihabitat (CaixaBank): its public listing pages /es/venta/{type}/{province}?delta=20&start=N (robots.txt
  *             disallows /venta and some filter parameters, not /es/venta/... with delta/start). Provinces from its
  *             sitemap. Each card carries the site's own product data (price, m², rooms, price cut, occupied flag).
- * Aliseda (Santander): the same JSON search its own listing pages load (laravel.alisedainmobiliaria.com/api/v2/new-search),
- *             one property type at a time; garages and storage rooms are left out.
+ * Aliseda (Santander): its public listing pages /comprar-{type}?page=N, which carry their listing data as JSON;
+ *             garages and storage rooms are left out.
  * Polite: one request at a time per site, a pause between requests, an identifying User-Agent.
  * Output is the raw format read by scripts/process-bank.mjs. Dependency-free (Node 18+).
  */
@@ -239,50 +239,56 @@ async function servihabitat() {
 }
 
 /* ── Aliseda ──────────────────────────────────────────── */
+// Their public listing pages, /comprar-{type}?page=N (allowed by www.alisedainmobiliaria.com/robots.txt). Each page
+// carries the listing data it shows in <script id="serverApp-state">, the same records its search feed returns
+// (the feed's own host, laravel.alisedainmobiliaria.com, asks robots not to call it, so it is not used).
 const ALI = 'https://www.alisedainmobiliaria.com';
-const ALI_API = 'https://laravel.alisedainmobiliaria.com/api/v2/new-search';
-// their property types (FkTipo): 10 homes, 1 shops, 6 offices, 4 industrial, 8 land, 5 unfinished works, 3 buildings, 11 businesses, 7 other
-const ALI_TYPES = [10, 1, 6, 4, 8, 5, 3, 11, 7];
+// their property types (FkTipo) → listing path; garages and storage rooms are left out
+const ALI_TYPES = { viviendas: 10, locales: 1, oficinas: 6, naves: 4, terrenos: 8, 'obras-paradas': 5, edificios: 3, negocios: 11, otros: 7 };
+function aliState(html) {
+  const m = html.match(/<script id="serverApp-state" type="application\/json">([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch (e) { return null; }
+}
 async function aliseda() {
-  // respect the API host's robots.txt, if it has one
-  try {
-    const rb = await fetch('https://laravel.alisedainmobiliaria.com/robots.txt', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
-    if (rb.ok && /User-agent:\s*\*[\s\S]*?Disallow:\s*\/(api)?\s*$/im.test(await rb.text())) throw Object.assign(new Error('robots.txt disallows the search API'), { final: true });
-  } catch (e) { if (e.final) throw e; }
-  // subtype names (Piso, Chalet adosado…) from the site's own taxonomy
+  const robots = await get(ALI + '/robots.txt');
+  if (robots && /User-agent:\s*\*[^]*?Disallow:\s*\/(comprar|\s*$)/im.test(await robots.text())) throw Object.assign(new Error('robots.txt disallows the listing pages'), { final: true });
   const subs = {};
-  try {
-    const r = await get('https://apipro.alisedainmobiliaria.com/es/api/taxonomy_term/tipology/', { headers: { Accept: 'application/json' } });
-    for (const d of (r ? (await r.json()).data : []) || []) { const a = d.attributes || {}; if (a.subtipology_code) subs[a.subtipology_code] = a.name_in_singular || a.name; }
-  } catch (e) { console.log('aliseda: subtype names not loaded (' + e.message + ')'); }
   const seen = new Map();
-  for (const tipo of ALI_TYPES) {
+  for (const [slug, tipo] of Object.entries(ALI_TYPES)) {
     let last = 1;
     for (let page = 1; page <= Math.min(last, 400); page++) {
-      const r = await get(ALI_API + '?page=' + page + '&tipo=' + tipo, { headers: { Accept: 'application/json', Referer: ALI + '/' } });
+      const r = await get(ALI + '/comprar-' + slug + (page > 1 ? '?page=' + page : ''), { headers: { Accept: 'text/html' } });
       if (!r) break;
-      const j = await r.json();
-      last = j.last_page || 1;
-      for (const x of j.data || []) {
+      const st = aliState(await r.text());
+      if (!st) { console.log('aliseda ' + slug + ' p' + page + ': no data on the page'); break; }
+      // subtype names (Piso, Chalet adosado…) from the taxonomy the page itself carries
+      if (!Object.keys(subs).length) for (const [k, v] of Object.entries(st)) if (k.includes('/taxonomy_term/tipology')) for (const d of (v && v.data) || []) { const at = d.attributes || {}; if (at.subtipology_code) subs[at.subtipology_code] = at.name_in_singular || at.name; }
+      const key = Object.keys(st).find((k) => k.includes('/api/v2/new-search'));
+      const res = key ? st[key] : null;
+      if (!res) { console.log('aliseda ' + slug + ' p' + page + ': no listing data'); break; }
+      last = res.last_page || 1;
+      for (const x of res.data || []) {
         if (!x || !x.id || seen.has(x.id)) continue;
         const a = x.address || {}, o = x.operacion || {}, v = x.vivienda || {};
         const num = (n) => { const f = parseFloat(n); return Number.isFinite(f) && f > 0 ? f : null; };
         const street = [a.TipoVia, a.StreetName].filter(Boolean).join(' ').trim() + (a.StreetNumber && a.StreetNumber !== '0' ? ', ' + a.StreetNumber : '');
         const imgs = (x.imagenes || []).slice().sort((p, q) => String(p.Orden).localeCompare(String(q.Orden))).map((i) => i.Uri).filter(Boolean);
         if (!imgs.length && x.Imagen) imgs.push(x.Imagen);
+        const lat = parseFloat(a.Latitude), lng = parseFloat(a.Longitude);
         seen.set(x.id, {
           id: String(x.id).toLowerCase(), url: ALI + '/inmueble/' + String(x.id).toLowerCase(), tipo, sub: subs[x.FkSubtipo] || null,
           price: num(o.Precio), old: num(o.PrecioAnterior), reduced: !!o.Rebajado,
           m2: num(x.ConstructedArea) || num(x.SuperficieTotal) || num(x.SupParcela), plot: num(x.SupParcela),
           hab: num(v.Bedrooms || x.Bedrooms), banos: num(v.Bathrooms || x.Bathrooms),
-          lat: num(Math.abs(a.Latitude)) ? a.Latitude : null, lng: a.Longitude || null,
+          lat: Number.isFinite(lat) && lat ? lat : null, lng: Number.isFinite(lng) && lng ? lng : null,
           street: street || null, town: a.Ciudad || null, prov: (a.provincia && a.provincia.Nombre) || null, cp: a.PostalCode || null,
           rc: x.RefCatastral || null, posesion: x.posesion || null, proindiviso: !!x.Proindiviso, special: x.situacionEspecial || null,
           new: !!x.Estrenar, works: x.EstadoObra || null, imgs: imgs.slice(0, 10), published: o.FechaPublicacion || null,
         });
       }
-      if (page === 1 || page % 25 === 0 || page === last) console.log(`aliseda tipo ${tipo} p${page}/${last}: ${seen.size} so far`);
-      await sleep(1200);
+      if (page === 1 || page % 25 === 0 || page === last) console.log(`aliseda ${slug} p${page}/${last}: ${seen.size} so far`);
+      await sleep(1500);
     }
   }
   return [...seen.values()];
