@@ -192,7 +192,7 @@ for (const x of ali.items || []) {
   const state = [pk ? pk[1] : null, x.proindiviso ? 'Proindiviso (se vende una parte)' : null,
     x.special || null, x.works && x.tipo === 5 ? 'Obra ' + String(x.works).toLowerCase() : null].filter(Boolean);
   const lat = +x.lat, lng = +x.lng;
-  const addr = x.street ? titleCase(x.street, false).replace(/\b(\p{Lu})(\p{Lu}{2,})\b/gu, (m, f, r) => (/^[IVXLC]+$/.test(m) ? m : f + r.toLowerCase())).replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : null;
+  const addr = x.street ? titleCase(x.street, false).replace(/\b(\p{Lu})(\p{Lu}{2,})\b/gu, (m, f, r) => (/^[IVXLC]+$/.test(m) ? m : f + r.toLowerCase())).replace(/(?!^)\b(DE|DEL|LA|LAS|LOS|EL|Y|EN|D|L)\b/g, (w) => w.toLowerCase()).replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : null;
   out.push({
     id: 'ali-' + x.id, src: 'aliseda', kind: kindAli(x.tipo, x.sub), sub: x.sub || null, title: null,
     town: titleCase(x.town), prov: normProv(x.prov), addr, cp: x.cp || null,
