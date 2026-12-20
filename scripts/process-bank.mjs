@@ -189,8 +189,12 @@ for (const x of ali.items || []) {
   const pk = /^(LIBRE|CON POSESION)?$/.test(pos) ? null : POS[pos] || ['occ', 'Posesión: ' + pos.toLowerCase()];
   const occ = !!pk && pk[0] === 'occ', rent = !!pk && pk[0] === 'rent';
   if (aliApprox.has(x.id)) { x.lat = null; x.lng = null; }
+  const SPECIAL = { 'alquiler-social-obligatorio': 'Alquiler social obligatorio (hay que mantener al inquilino)', 'alquilado-con-renta': 'Alquilado con renta',
+    'alquilado-contrato-finalizado': 'Alquilado, contrato finalizado', 'sin-posesion': 'Sin posesión', 'ocupado': 'Ocupado', 'pendiente-saneamiento': 'Pendiente de saneamiento',
+    'moratoria': 'Con moratoria de desahucio', 'nuda-propiedad': 'Nuda propiedad (sin derecho de uso)', 'terciarios-en-explotacion': 'En explotación' };
+  const sp = x.special ? SPECIAL[x.special] || x.special.replace(/-/g, ' ') : null;
   const state = [pk ? pk[1] : null, x.proindiviso ? 'Proindiviso (se vende una parte)' : null,
-    x.special || null, x.works && x.tipo === 5 ? 'Obra ' + String(x.works).toLowerCase() : null].filter(Boolean);
+    sp && !(pk && strip(pk[1]).includes(strip(sp))) ? sp : null, x.works && x.tipo === 5 ? 'Obra ' + String(x.works).toLowerCase() : null].filter(Boolean);
   const lat = +x.lat, lng = +x.lng;
   const addr = x.street ? titleCase(x.street, false).replace(/\b(\p{Lu})(\p{Lu}{2,})\b/gu, (m, f, r) => (/^[IVXLC]+$/.test(m) ? m : f + r.toLowerCase())).replace(/(?!^)\b(DE|DEL|LA|LAS|LOS|EL|Y|EN|D|L)\b/g, (w) => w.toLowerCase()).replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : null;
   out.push({
@@ -203,7 +207,7 @@ for (const x of ali.items || []) {
     photos: (x.imgs || []).filter(Boolean).map((u) => ALI_IMG + 'width=1280,quality=75,format=auto/' + u),
     thumb: (x.imgs || [])[0] ? ALI_IMG + 'width=480,quality=70,fit=crop,format=auto/' + x.imgs[0] : null,
     url: x.url, ref: x.rc || x.id, rc: x.rc || null, state,
-    occ, rent, promo: !!x.new && x.tipo === 10,
+    occ, rent, social: x.special === 'alquiler-social-obligatorio', promo: !!x.new && x.tipo === 10,
   });
 }
 
@@ -232,7 +236,7 @@ for (const r of out) {
 
 fs.mkdirSync(path.join(outDir, 'b'), { recursive: true });
 for (const f of fs.readdirSync(path.join(outDir, 'b'))) fs.unlinkSync(path.join(outDir, 'b', f));
-const LIST = ['id', 'src', 'kind', 'town', 'prov', 'addr', 'lat', 'lng', 'price', 'old', 'cut', 'disc', 'm2', 'hab', 'banos', 'special', 'promo', 'occ', 'rent', 'multi', 'remate'];
+const LIST = ['id', 'src', 'kind', 'town', 'prov', 'addr', 'lat', 'lng', 'price', 'old', 'cut', 'disc', 'm2', 'hab', 'banos', 'special', 'promo', 'occ', 'rent', 'social', 'multi', 'remate'];
 const list = out.map((r) => { const o = {}; for (const k of LIST) if (r[k] != null && r[k] !== false) o[k] = r[k]; if (r.photos[0]) o.photo = r.thumb || r.photos[0]; return o; });
 for (const r of out) fs.writeFileSync(path.join(outDir, 'b', r.id + '.json'), JSON.stringify({ ...r, updatedAt: now }));
 const meta = { updatedAt: now, sources: { altamira: { fetchedAt: alt.fetchedAt || null, count: out.filter((r) => r.src === 'altamira').length }, solvia: { fetchedAt: sol.fetchedAt || null, count: out.filter((r) => r.src === 'solvia').length },
