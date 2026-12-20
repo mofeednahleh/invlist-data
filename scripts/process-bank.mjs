@@ -207,6 +207,17 @@ for (const x of ali.items || []) {
   });
 }
 
+// "cesión de remate": the buyer takes over the winning bid of a court auction (no visits, no possession at purchase).
+// Flagged wherever a seller says so in the listing's text; the words are taken out of the address.
+const REMATE = /cesi[oó]n\s+de(l)?\s+remate/i;
+for (const r of out) {
+  const txt = [r.title, r.addr, r.sub, ...(r.state || [])].filter(Boolean).join(' | ');
+  if (!REMATE.test(txt)) continue;
+  r.remate = true;
+  if (r.addr) r.addr = r.addr.replace(/[,\s-]*cesi[oó]n\s+de(l)?\s+remate\s*/i, '').trim() || null;
+  r.state = ['Cesión de remate: se compra la puja ganadora de una subasta judicial; no se puede visitar ni se recibe la posesión al comprar'].concat((r.state || []).filter((x) => !REMATE.test(x)));
+}
+
 // price cut (bank's own discount) and comparison with the provincial average for homes
 for (const r of out) {
   r.cut = r.old && r.price ? Math.round((1 - r.price / r.old) * 1000) / 1000 : null;
@@ -221,7 +232,7 @@ for (const r of out) {
 
 fs.mkdirSync(path.join(outDir, 'b'), { recursive: true });
 for (const f of fs.readdirSync(path.join(outDir, 'b'))) fs.unlinkSync(path.join(outDir, 'b', f));
-const LIST = ['id', 'src', 'kind', 'town', 'prov', 'addr', 'lat', 'lng', 'price', 'old', 'cut', 'disc', 'm2', 'hab', 'banos', 'special', 'promo', 'occ', 'rent', 'multi'];
+const LIST = ['id', 'src', 'kind', 'town', 'prov', 'addr', 'lat', 'lng', 'price', 'old', 'cut', 'disc', 'm2', 'hab', 'banos', 'special', 'promo', 'occ', 'rent', 'multi', 'remate'];
 const list = out.map((r) => { const o = {}; for (const k of LIST) if (r[k] != null && r[k] !== false) o[k] = r[k]; if (r.photos[0]) o.photo = r.thumb || r.photos[0]; return o; });
 for (const r of out) fs.writeFileSync(path.join(outDir, 'b', r.id + '.json'), JSON.stringify({ ...r, updatedAt: now }));
 const meta = { updatedAt: now, sources: { altamira: { fetchedAt: alt.fetchedAt || null, count: out.filter((r) => r.src === 'altamira').length }, solvia: { fetchedAt: sol.fetchedAt || null, count: out.filter((r) => r.src === 'solvia').length },
