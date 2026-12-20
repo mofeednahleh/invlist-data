@@ -30,7 +30,7 @@ Object.assign(ALIAS, {
   'balears (illes)': 'Illes Balears', 'baleares': 'Illes Balears', 'illes balears': 'Illes Balears', 'balears': 'Illes Balears',
   'palmas (las)': 'Las Palmas', 'las palmas': 'Las Palmas', 'rioja (la)': 'La Rioja', 'coruna (a)': 'A Coruña', 'a coruna': 'A Coruña', 'la coruna': 'A Coruña',
   'araba/alava': 'Álava', 'alava': 'Álava', 'vizcaya': 'Bizkaia', 'bizkaia': 'Bizkaia', 'guipuzcoa': 'Gipuzkoa', 'gipuzkoa': 'Gipuzkoa',
-  'lerida': 'Lleida', 'gerona': 'Girona', 'orense': 'Ourense', 'santa cruz de tenerife': 'Santa Cruz de Tenerife', 'tenerife': 'Santa Cruz de Tenerife', 's/c tenerife': 'Santa Cruz de Tenerife',
+  'lerida': 'Lleida', 'gerona': 'Girona', 'orense': 'Ourense', 'araba': 'Álava', 'sta. cruz tenerife': 'Santa Cruz de Tenerife', 'sta cruz tenerife': 'Santa Cruz de Tenerife', 'sta. cruz de tenerife': 'Santa Cruz de Tenerife', 'santa cruz de tenerife': 'Santa Cruz de Tenerife', 'tenerife': 'Santa Cruz de Tenerife', 's/c tenerife': 'Santa Cruz de Tenerife',
 });
 function normProv(p) {
   const s = strip(p);

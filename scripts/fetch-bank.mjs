@@ -177,13 +177,15 @@ function parseServihabitat(html, type) {
     const h2 = (html.match(new RegExp('data-features-address="' + id + '"[^>]*>([\\s\\S]*?)</h2>')) || [])[1] || '';
     const spans = [...h2.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/g)].map((x) => plain(x[1]).replace(/,\s*$/, '')).filter(Boolean);
     const num = (k) => { const v = parseFloat(String(g[k] || '').replace(/,/g, '')); return Number.isFinite(v) ? v : null; };
+    // groups of units ("promociones") carry no product price: their card shows "Desde 9.528 €"
+    const shown = esNum((html.match(new RegExp('id="price-' + id + '"[^>]*>\\s*([\\d.]+)\\s*(?:€|&euro;)')) || [])[1]);
     const path = (g['category-path'] || '').split('/'); // sale/piso/barcelona/vallesoccidental/terrassa
     seen.add(id);
     items.push({
       id, url: SVH + href, type, sub: g.propertySubtype && g.propertySubtype !== 'sin filtros' ? g.propertySubtype : (path[1] || null),
       title: spans[0] || null, street: spans.length >= 4 ? spans[1] : null, town: spans.length >= 3 ? spans[spans.length - 2] : null, prov: spans.length >= 2 ? spans[spans.length - 1] : null,
       townSlug: path[4] || null, provSlug: path[2] || null,
-      price: num('price'), offerAmount: num('offer-amount'), offerPct: num('offer-percent'), m2: num('m2'), hab: num('room-num'), banos: num('bath-num'),
+      price: num('price') || shown || null, offerAmount: num('offer-amount'), offerPct: num('offer-percent'), m2: num('m2'), hab: num('room-num'), banos: num('bath-num'),
       occupied: /sinposesion/i.test(g['without-posession'] || ''), negotiable: g['is-negotiable-price'] === 'yes', noKeys: g['llaves-no-disponibles'] === 'yes',
       state: g.state || null, brand: g.brand || null, promo: /\/promociones\//.test(href) || g['is-comercial-promotion'] === 'yes', imgs,
     });
