@@ -149,7 +149,7 @@ for (const x of svh.items || []) {
     x.promo ? 'Varios inmuebles, se venden por separado' : null, x.state || null].filter(Boolean);
   const big = (u) => String(u).replace('/slir/w450-h/', '/slir/w1024-h/');
   out.push({
-    id: 'svh-' + x.id, src: 'servihabitat', kind: kindSvh(x.type, x.sub), sub: x.sub && x.sub !== 'sin-filtros' ? cap(x.sub) : null, title: null,
+    id: 'svh-' + x.id, src: 'servihabitat', kind: kindSvh(x.type, x.sub || x.url), sub: x.sub && x.sub !== 'sin-filtros' ? cap(x.sub) : null, title: null,
     town: smallWords(titleCase(x.town)), prov: normProv(x.prov), addr: x.street ? titleCase(x.street, false) : null, cp: null,
     price: Math.round(x.price), old, m2: x.m2 && x.m2 > 5 && x.m2 < 1e7 ? x.m2 : null, hab: x.hab || null, banos: x.banos || null,
     lat: null, lng: null, photos: (x.imgs || []).map(big), thumb: (x.imgs || [])[0] || null, url: x.url, ref: x.id, state,
