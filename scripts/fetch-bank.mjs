@@ -2,7 +2,7 @@
 /**
  * InvList — collect bank-owned properties for sale from the sellers' public websites.
  *
- *   node scripts/fetch-bank.mjs altamira.json solvia.json servihabitat.json
+ *   node scripts/fetch-bank.mjs altamira.json solvia.json servihabitat.json aliseda.json
  *
  * Altamira:  the same JSON endpoint its own search page uses (/nodejs/getResultados), all property types.
  * Solvia/Haya: its public listing pages /es/comprar/{type}/{province}?numeroPagina=N (robots.txt only
@@ -10,12 +10,14 @@
  * Servihabitat (CaixaBank): its public listing pages /es/venta/{type}/{province}?delta=20&start=N (robots.txt
  *             disallows /venta and some filter parameters, not /es/venta/... with delta/start). Provinces from its
  *             sitemap. Each card carries the site's own product data (price, m², rooms, price cut, occupied flag).
+ * Aliseda (Santander): the same JSON search its own listing pages load (laravel.alisedainmobiliaria.com/api/v2/new-search),
+ *             one property type at a time; garages and storage rooms are left out.
  * Polite: one request at a time per site, a pause between requests, an identifying User-Agent.
  * Output is the raw format read by scripts/process-bank.mjs. Dependency-free (Node 18+).
  */
 import fs from 'node:fs';
 
-const [, , ALT_OUT = 'bank-altamira.json', SOL_OUT = 'bank-solvia.json', SVH_OUT = 'bank-servihabitat.json'] = process.argv;
+const [, , ALT_OUT = 'bank-altamira.json', SOL_OUT = 'bank-solvia.json', SVH_OUT = 'bank-servihabitat.json', ALI_OUT = 'bank-aliseda.json'] = process.argv;
 const UA = 'InvListBot/1.0 (+https://invlist.com; admin@invlist.com)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -234,9 +236,59 @@ async function servihabitat() {
   return [...seen.values()];
 }
 
+/* ── Aliseda ──────────────────────────────────────────── */
+const ALI = 'https://www.alisedainmobiliaria.com';
+const ALI_API = 'https://laravel.alisedainmobiliaria.com/api/v2/new-search';
+// their property types (FkTipo): 10 homes, 1 shops, 6 offices, 4 industrial, 8 land, 5 unfinished works, 3 buildings, 11 businesses, 7 other
+const ALI_TYPES = [10, 1, 6, 4, 8, 5, 3, 11, 7];
+async function aliseda() {
+  // respect the API host's robots.txt, if it has one
+  try {
+    const rb = await fetch('https://laravel.alisedainmobiliaria.com/robots.txt', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
+    if (rb.ok && /User-agent:\s*\*[\s\S]*?Disallow:\s*\/(api)?\s*$/im.test(await rb.text())) throw Object.assign(new Error('robots.txt disallows the search API'), { final: true });
+  } catch (e) { if (e.final) throw e; }
+  // subtype names (Piso, Chalet adosado…) from the site's own taxonomy
+  const subs = {};
+  try {
+    const r = await get('https://apipro.alisedainmobiliaria.com/es/api/taxonomy_term/tipology/', { headers: { Accept: 'application/json' } });
+    for (const d of (r ? (await r.json()).data : []) || []) { const a = d.attributes || {}; if (a.subtipology_code) subs[a.subtipology_code] = a.name_in_singular || a.name; }
+  } catch (e) { console.log('aliseda: subtype names not loaded (' + e.message + ')'); }
+  const seen = new Map();
+  for (const tipo of ALI_TYPES) {
+    let last = 1;
+    for (let page = 1; page <= Math.min(last, 400); page++) {
+      const r = await get(ALI_API + '?page=' + page + '&tipo=' + tipo, { headers: { Accept: 'application/json', Referer: ALI + '/' } });
+      if (!r) break;
+      const j = await r.json();
+      last = j.last_page || 1;
+      for (const x of j.data || []) {
+        if (!x || !x.id || seen.has(x.id)) continue;
+        const a = x.address || {}, o = x.operacion || {}, v = x.vivienda || {};
+        const num = (n) => { const f = parseFloat(n); return Number.isFinite(f) && f > 0 ? f : null; };
+        const street = [a.TipoVia, a.StreetName].filter(Boolean).join(' ').trim() + (a.StreetNumber && a.StreetNumber !== '0' ? ', ' + a.StreetNumber : '');
+        const imgs = (x.imagenes || []).slice().sort((p, q) => String(p.Orden).localeCompare(String(q.Orden))).map((i) => i.Uri).filter(Boolean);
+        if (!imgs.length && x.Imagen) imgs.push(x.Imagen);
+        seen.set(x.id, {
+          id: String(x.id).toLowerCase(), url: ALI + '/inmueble/' + String(x.id).toLowerCase(), tipo, sub: subs[x.FkSubtipo] || null,
+          price: num(o.Precio), old: num(o.PrecioAnterior), reduced: !!o.Rebajado,
+          m2: num(x.ConstructedArea) || num(x.SuperficieTotal) || num(x.SupParcela), plot: num(x.SupParcela),
+          hab: num(v.Bedrooms || x.Bedrooms), banos: num(v.Bathrooms || x.Bathrooms),
+          lat: num(Math.abs(a.Latitude)) ? a.Latitude : null, lng: a.Longitude || null,
+          street: street || null, town: a.Ciudad || null, prov: (a.provincia && a.provincia.Nombre) || null, cp: a.PostalCode || null,
+          rc: x.RefCatastral || null, posesion: x.posesion || null, proindiviso: !!x.Proindiviso, special: x.situacionEspecial || null,
+          new: !!x.Estrenar, works: x.EstadoObra || null, imgs: imgs.slice(0, 10), published: o.FechaPublicacion || null,
+        });
+      }
+      if (page === 1 || page % 25 === 0 || page === last) console.log(`aliseda tipo ${tipo} p${page}/${last}: ${seen.size} so far`);
+      await sleep(1200);
+    }
+  }
+  return [...seen.values()];
+}
+
 async function main() {
   // Each seller is independent: if one site refuses or fails, its previous file is kept and the other still refreshes.
-  const which = (process.env.BANK_SOURCES || 'altamira,solvia,servihabitat').split(',').map((x) => x.trim()).filter(Boolean);
+  const which = (process.env.BANK_SOURCES || 'altamira,solvia,servihabitat,aliseda').split(',').map((x) => x.trim()).filter(Boolean);
   let ok = 0;
   if (which.includes('altamira')) {
     try {
@@ -264,6 +316,15 @@ async function main() {
       fs.writeFileSync(SVH_OUT, JSON.stringify({ fetchedAt: new Date().toISOString(), source: SVH, items }));
       ok++;
     } catch (e) { console.log('::warning::Servihabitat not refreshed (' + e.message + ') — keeping the previous data'); }
+  }
+  if (which.includes('aliseda')) {
+    try {
+      const items = await aliseda();
+      console.log('aliseda total', items.length);
+      if (items.length < 300) throw new Error('too few properties (' + items.length + ')');
+      fs.writeFileSync(ALI_OUT, JSON.stringify({ fetchedAt: new Date().toISOString(), source: ALI, items }));
+      ok++;
+    } catch (e) { console.log('::warning::Aliseda not refreshed (' + e.message + ') — keeping the previous data'); }
   }
   if (!ok) throw new Error('No seller could be refreshed');
 }
