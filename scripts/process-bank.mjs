@@ -30,7 +30,7 @@ Object.assign(ALIAS, {
   'balears (illes)': 'Illes Balears', 'baleares': 'Illes Balears', 'illes balears': 'Illes Balears', 'balears': 'Illes Balears',
   'palmas (las)': 'Las Palmas', 'las palmas': 'Las Palmas', 'rioja (la)': 'La Rioja', 'coruna (a)': 'A Coruña', 'a coruna': 'A Coruña', 'la coruna': 'A Coruña',
   'araba/alava': 'Álava', 'alava': 'Álava', 'vizcaya': 'Bizkaia', 'bizkaia': 'Bizkaia', 'guipuzcoa': 'Gipuzkoa', 'gipuzkoa': 'Gipuzkoa',
-  'lerida': 'Lleida', 'gerona': 'Girona', 'orense': 'Ourense', 'araba': 'Álava', 'sta. cruz tenerife': 'Santa Cruz de Tenerife', 'sta cruz tenerife': 'Santa Cruz de Tenerife', 'sta. cruz de tenerife': 'Santa Cruz de Tenerife', 'santa cruz de tenerife': 'Santa Cruz de Tenerife', 'tenerife': 'Santa Cruz de Tenerife', 's/c tenerife': 'Santa Cruz de Tenerife',
+  'lerida': 'Lleida', 'gerona': 'Girona', 'orense': 'Ourense', 'araba': 'Álava', 'gipuzcoa': 'Gipuzkoa', 'sta. cruz tenerife': 'Santa Cruz de Tenerife', 'sta cruz tenerife': 'Santa Cruz de Tenerife', 'sta. cruz de tenerife': 'Santa Cruz de Tenerife', 'santa cruz de tenerife': 'Santa Cruz de Tenerife', 'tenerife': 'Santa Cruz de Tenerife', 's/c tenerife': 'Santa Cruz de Tenerife',
 });
 function normProv(p) {
   const s = strip(p);
@@ -169,10 +169,27 @@ function kindAli(tipo, sub) {
 }
 const ALI_IMG = 'https://alisedaassets.com/cdn-cgi/image/';
 const inES = (la, ln) => la > 27 && la < 44.5 && ln > -18.5 && ln < 4.6;
+// one point shared by listings on 3+ different streets is a town or sector centre, not their location
+const aliGroups = {};
+for (const x of ali.items || []) if (x.lat && x.lng) { const k = (+x.lat).toFixed(4) + ',' + (+x.lng).toFixed(4); (aliGroups[k] = aliGroups[k] || []).push(x); }
+const aliApprox = new Set();
+for (const g of Object.values(aliGroups)) {
+  if (g.length < 4) continue;
+  const streets = new Set(g.map((x) => strip(x.street).replace(/,.*$/, '').replace(/\s+/g, ' ').trim()));
+  if (streets.size >= 3) g.forEach((x) => aliApprox.add(x.id));
+}
+// their possession field: LIBRE / CON POSESION = the bank has it; the rest = someone is in it
+const POS = { 'OKUPADO': ['occ', 'Ocupado sin título (okupado)'], 'SIN POSESION': ['occ', 'Sin posesión (ocupado)'], 'SIN POSESION CV': ['occ', 'Sin posesión (ocupado)'],
+  'POSESION PENDIENTE': ['occ', 'Posesión pendiente'], 'TESTIMONIO': ['occ', 'Pendiente de testimonio judicial (sin posesión)'],
+  'ALQUILADO': ['rent', 'Alquilado (con inquilino)'], 'ALQUILADO JUDICIALIZADO': ['rent', 'Alquilado, en proceso judicial'],
+  'DA FIN CONTRATO': ['rent', 'Alquilado (contrato terminando)'], 'DA IMPAGO': ['rent', 'Alquilado con impago'] };
 for (const x of ali.items || []) {
   if (!x.url || !x.id || !x.price || x.price < 1000) continue;
-  const occ = !!x.posesion && !/libre/i.test(x.posesion);
-  const state = [occ ? 'Sin posesión: ' + String(x.posesion).toLowerCase() : null, x.proindiviso ? 'Proindiviso (se vende una parte)' : null,
+  const pos = String(x.posesion || '').trim().toUpperCase();
+  const pk = /^(LIBRE|CON POSESION)?$/.test(pos) ? null : POS[pos] || ['occ', 'Posesión: ' + pos.toLowerCase()];
+  const occ = !!pk && pk[0] === 'occ', rent = !!pk && pk[0] === 'rent';
+  if (aliApprox.has(x.id)) { x.lat = null; x.lng = null; }
+  const state = [pk ? pk[1] : null, x.proindiviso ? 'Proindiviso (se vende una parte)' : null,
     x.special || null, x.works && x.tipo === 5 ? 'Obra ' + String(x.works).toLowerCase() : null].filter(Boolean);
   const lat = +x.lat, lng = +x.lng;
   const addr = x.street ? titleCase(x.street, false).replace(/\b(\p{Lu})(\p{Lu}{2,})\b/gu, (m, f, r) => (/^[IVXLC]+$/.test(m) ? m : f + r.toLowerCase())).replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : null;
@@ -186,7 +203,7 @@ for (const x of ali.items || []) {
     photos: (x.imgs || []).filter(Boolean).map((u) => ALI_IMG + 'width=1280,quality=75,format=auto/' + u),
     thumb: (x.imgs || [])[0] ? ALI_IMG + 'width=480,quality=70,fit=crop,format=auto/' + x.imgs[0] : null,
     url: x.url, ref: x.rc || x.id, rc: x.rc || null, state,
-    occ, promo: !!x.new && x.tipo === 10,
+    occ, rent, promo: !!x.new && x.tipo === 10,
   });
 }
 
@@ -204,7 +221,7 @@ for (const r of out) {
 
 fs.mkdirSync(path.join(outDir, 'b'), { recursive: true });
 for (const f of fs.readdirSync(path.join(outDir, 'b'))) fs.unlinkSync(path.join(outDir, 'b', f));
-const LIST = ['id', 'src', 'kind', 'town', 'prov', 'addr', 'lat', 'lng', 'price', 'old', 'cut', 'disc', 'm2', 'hab', 'banos', 'special', 'promo', 'occ', 'multi'];
+const LIST = ['id', 'src', 'kind', 'town', 'prov', 'addr', 'lat', 'lng', 'price', 'old', 'cut', 'disc', 'm2', 'hab', 'banos', 'special', 'promo', 'occ', 'rent', 'multi'];
 const list = out.map((r) => { const o = {}; for (const k of LIST) if (r[k] != null && r[k] !== false) o[k] = r[k]; if (r.photos[0]) o.photo = r.thumb || r.photos[0]; return o; });
 for (const r of out) fs.writeFileSync(path.join(outDir, 'b', r.id + '.json'), JSON.stringify({ ...r, updatedAt: now }));
 const meta = { updatedAt: now, sources: { altamira: { fetchedAt: alt.fetchedAt || null, count: out.filter((r) => r.src === 'altamira').length }, solvia: { fetchedAt: sol.fetchedAt || null, count: out.filter((r) => r.src === 'solvia').length },
