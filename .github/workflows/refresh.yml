@@ -2,7 +2,7 @@
 #   https://mofeednahleh.github.io/invlist-data/data/...
 # invlist.com reads these files directly, so updates never need a Netlify deploy.
 #   - Auctions (BOE portal): every day
-#   - Bank properties (Altamira, Solvia/Haya): Mondays and Thursdays, or by hand ("bank" = true)
+#   - Bank properties (Altamira, Solvia/Haya, Servihabitat): Mondays and Thursdays, or by hand ("bank" = true)
 #   - Street locations (CartoCiudad, IGN/CNIG, CC BY 4.0) for listings that only publish a street
 name: Refresh data
 
@@ -19,7 +19,7 @@ on:
         default: 'false'
       sources:
         description: 'Bank sellers to refresh'
-        default: 'altamira,solvia'
+        default: 'altamira,solvia,servihabitat'
       street_minutes:
         description: 'Minutes for street lookups this run'
         default: '15'
@@ -58,12 +58,12 @@ jobs:
       - name: Bank properties (Mon/Thu or on request)
         continue-on-error: true
         env:
-          BANK_SOURCES: ${{ github.event.inputs.sources || 'altamira,solvia' }}
+          BANK_SOURCES: ${{ github.event.inputs.sources || 'altamira,solvia,servihabitat' }}
         run: |
           DOW=$(date -u +%u)
           if [ "${{ github.event.inputs.bank }}" != "true" ] && [ "$DOW" != "1" ] && [ "$DOW" != "4" ]; then echo "Not a bank day"; exit 0; fi
-          node scripts/fetch-bank.mjs raw/bank-altamira.json raw/bank-solvia.json
-          node scripts/process-bank.mjs raw/bank-altamira.json raw/bank-solvia.json data
+          node scripts/fetch-bank.mjs raw/bank-altamira.json raw/bank-solvia.json raw/bank-servihabitat.json
+          node scripts/process-bank.mjs raw/bank-altamira.json raw/bank-solvia.json raw/bank-servihabitat.json data
       - name: Street locations (CartoCiudad)
         continue-on-error: true
         env:

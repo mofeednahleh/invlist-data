@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * InvList — bank-owned properties (Altamira, Solvia/Haya) → site data.
+ * InvList — bank-owned properties (Altamira, Solvia/Haya, Servihabitat) → site data.
  *
- *   node scripts/process-bank.mjs altamira.json solvia.json [outDir]
+ *   node scripts/process-bank.mjs altamira.json solvia.json servihabitat.json [outDir]
+ *   (the older form without servihabitat.json still works)
  *
  * Output: <outDir>/bank.json   compact list (cards, filters)
  *         <outDir>/b/<id>.json  full record (all photos, link to the original listing)
@@ -11,10 +12,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const [, , altPath, solPath, outArg] = process.argv;
+const args = process.argv.slice(2);
+const [altPath, solPath] = args;
+const svhPath = args.length >= 4 ? args[2] : null;
+const outArg = args.length >= 4 ? args[3] : args[2];
 const outDir = outArg || 'data';
 const read = (p) => (p && fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : { items: [] });
-const alt = read(altPath), sol = read(solPath);
+const alt = read(altPath), sol = read(solPath), svh = read(svhPath);
 
 const strip = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 // Province reference €/m² (MIVAU 2T 2026) — same table the auctions use
@@ -124,6 +128,35 @@ for (const x of sol.items || []) {
   });
 }
 
+// Servihabitat (CaixaBank)
+const cap = (s) => { s = String(s || '').replace(/-/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : null; };
+const smallWords = (s) => String(s || '').replace(/(?!^)\b(Del|De|La|Las|Los|El|Y|I|Dels|Les|D'|L')\b/g, (w) => w.toLowerCase());
+function kindSvh(type, sub) {
+  const k = strip(sub);
+  if (type === 'vivienda') return 'vivienda';
+  if (type === 'local' || type === 'oficina') return 'local';
+  if (type === 'nave') return 'nave';
+  if (type === 'edificio') return 'edificio';
+  if (type === 'terreno') return /rustic/.test(k) ? 'rustica' : 'solar';
+  return 'otros';
+}
+for (const x of svh.items || []) {
+  if (!x.url || !x.id || !x.price || x.price < 1000) continue;
+  // the site's own reduction, if any: kept only when its amount and percentage agree
+  let old = null;
+  if (x.offerAmount > 0) { const o = x.price + x.offerAmount; if (!x.offerPct || Math.abs(x.offerAmount / o * 100 - x.offerPct) <= 2) old = Math.round(o); }
+  const state = [x.occupied ? 'Sin posesión (ocupado)' : null, x.noKeys ? 'Llaves no disponibles' : null, x.negotiable ? 'Precio negociable' : null,
+    x.promo ? 'Varios inmuebles, se venden por separado' : null, x.state || null].filter(Boolean);
+  const big = (u) => String(u).replace('/slir/w450-h/', '/slir/w1024-h/');
+  out.push({
+    id: 'svh-' + x.id, src: 'servihabitat', kind: kindSvh(x.type, x.sub), sub: x.sub && x.sub !== 'sin-filtros' ? cap(x.sub) : null, title: null,
+    town: smallWords(titleCase(x.town)), prov: normProv(x.prov), addr: x.street ? titleCase(x.street, false) : null, cp: null,
+    price: Math.round(x.price), old, m2: x.m2 && x.m2 > 5 && x.m2 < 1e7 ? x.m2 : null, hab: x.hab || null, banos: x.banos || null,
+    lat: null, lng: null, photos: (x.imgs || []).map(big), thumb: (x.imgs || [])[0] || null, url: x.url, ref: x.id, state,
+    occ: !!x.occupied, multi: !!x.promo,
+  });
+}
+
 // price cut (bank's own discount) and comparison with the provincial average for homes
 for (const r of out) {
   r.cut = r.old && r.price ? Math.round((1 - r.price / r.old) * 1000) / 1000 : null;
@@ -138,10 +171,11 @@ for (const r of out) {
 
 fs.mkdirSync(path.join(outDir, 'b'), { recursive: true });
 for (const f of fs.readdirSync(path.join(outDir, 'b'))) fs.unlinkSync(path.join(outDir, 'b', f));
-const LIST = ['id', 'src', 'kind', 'town', 'prov', 'addr', 'lat', 'lng', 'price', 'old', 'cut', 'disc', 'm2', 'hab', 'banos', 'special', 'promo'];
-const list = out.map((r) => { const o = {}; for (const k of LIST) if (r[k] != null && r[k] !== false) o[k] = r[k]; if (r.photos[0]) o.photo = r.photos[0]; return o; });
+const LIST = ['id', 'src', 'kind', 'town', 'prov', 'addr', 'lat', 'lng', 'price', 'old', 'cut', 'disc', 'm2', 'hab', 'banos', 'special', 'promo', 'occ', 'multi'];
+const list = out.map((r) => { const o = {}; for (const k of LIST) if (r[k] != null && r[k] !== false) o[k] = r[k]; if (r.photos[0]) o.photo = r.thumb || r.photos[0]; return o; });
 for (const r of out) fs.writeFileSync(path.join(outDir, 'b', r.id + '.json'), JSON.stringify({ ...r, updatedAt: now }));
-const meta = { updatedAt: now, sources: { altamira: { fetchedAt: alt.fetchedAt || null, count: out.filter((r) => r.src === 'altamira').length }, solvia: { fetchedAt: sol.fetchedAt || null, count: out.filter((r) => r.src === 'solvia').length } } };
+const meta = { updatedAt: now, sources: { altamira: { fetchedAt: alt.fetchedAt || null, count: out.filter((r) => r.src === 'altamira').length }, solvia: { fetchedAt: sol.fetchedAt || null, count: out.filter((r) => r.src === 'solvia').length },
+  servihabitat: { fetchedAt: svh.fetchedAt || null, count: out.filter((r) => r.src === 'servihabitat').length } } };
 fs.writeFileSync(path.join(outDir, 'bank.json'), JSON.stringify({ meta, items: list }));
 // small file for the homepage: totals + homes with the biggest price cuts (a few per seller)
 const per = {};

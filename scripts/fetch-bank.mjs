@@ -2,17 +2,20 @@
 /**
  * InvList — collect bank-owned properties for sale from the sellers' public websites.
  *
- *   node scripts/fetch-bank.mjs altamira.json solvia.json
+ *   node scripts/fetch-bank.mjs altamira.json solvia.json servihabitat.json
  *
  * Altamira:  the same JSON endpoint its own search page uses (/nodejs/getResultados), all property types.
  * Solvia/Haya: its public listing pages /es/comprar/{type}/{province}?numeroPagina=N (robots.txt only
  *             disallows /api/ and /ajax/, which are not used).
+ * Servihabitat (CaixaBank): its public listing pages /es/venta/{type}/{province}?delta=20&start=N (robots.txt
+ *             disallows /venta and some filter parameters, not /es/venta/... with delta/start). Provinces from its
+ *             sitemap. Each card carries the site's own product data (price, m², rooms, price cut, occupied flag).
  * Polite: one request at a time per site, a pause between requests, an identifying User-Agent.
  * Output is the raw format read by scripts/process-bank.mjs. Dependency-free (Node 18+).
  */
 import fs from 'node:fs';
 
-const [, , ALT_OUT = 'bank-altamira.json', SOL_OUT = 'bank-solvia.json'] = process.argv;
+const [, , ALT_OUT = 'bank-altamira.json', SOL_OUT = 'bank-solvia.json', SVH_OUT = 'bank-servihabitat.json'] = process.argv;
 const UA = 'InvListBot/1.0 (+https://invlist.com; admin@invlist.com)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -143,9 +146,97 @@ async function solvia() {
   return [...seen.values()];
 }
 
+/* ── Servihabitat ─────────────────────────────────────── */
+const SVH = 'https://www.servihabitat.com';
+const SVH_TYPES = ['vivienda', 'terreno', 'local', 'oficina', 'nave', 'edificio'];
+const decodeEnt = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
+  .replace(/&euro;/g, '€').replace(/&([a-z])(acute|tilde|grave|uml|circ|cedil);/gi, (m, c, k) => (c + { acute: '\u0301', tilde: '\u0303', grave: '\u0300', uml: '\u0308', circ: '\u0302', cedil: '\u0327' }[k.toLowerCase()]).normalize('NFC')).replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n));
+const plain = (s) => decodeEnt(String(s || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+function parseServihabitat(html, type) {
+  const h1 = plain((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1]);
+  const total = parseInt((h1.match(/^([\d.]+)/) || [])[1]?.replace(/\./g, '') || '0', 10) || 0;
+  // the site's own product data: <span gtm="product-..." gtm-value="...">, one block per property
+  const starts = [...html.matchAll(/gtm="product-id" gtm-value="(\d+)"/g)];
+  const items = [];
+  const seen = new Set();
+  starts.forEach((m, i) => {
+    const id = m[1];
+    if (seen.has(id)) return;
+    const block = html.slice(m.index, i + 1 < starts.length ? starts[i + 1].index : m.index + 8000);
+    const g = {};
+    for (const a of block.matchAll(/gtm="product-([a-zA-Z0-9-]+)" gtm-value="([^"]*)"/g)) if (!(a[1] in g)) g[a[1]] = decodeEnt(a[2]);
+    const href = (html.match(new RegExp('href="(/es/venta/[^"#?]+/' + id + ')"')) || [])[1];
+    if (!href) return;
+    // "promociones": several units of one building or estate sold separately, shown with their lowest price
+    const ci = html.indexOf('id="detail-carousel' + id + '"');
+    const car = ci > -1 ? html.slice(ci, html.indexOf('carousel-control-prev', ci) > -1 ? html.indexOf('carousel-control-prev', ci) : ci + 20000) : '';
+    const imgs = [...car.matchAll(/(?:data-src|src)="(https:\/\/imagenes\.servihabitat\.com\/[^"]+)"/g)].map((x) => x[1]).filter((u, k, a) => a.indexOf(u) === k).slice(0, 8);
+    const h2 = (html.match(new RegExp('data-features-address="' + id + '"[^>]*>([\\s\\S]*?)</h2>')) || [])[1] || '';
+    const spans = [...h2.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/g)].map((x) => plain(x[1]).replace(/,\s*$/, '')).filter(Boolean);
+    const num = (k) => { const v = parseFloat(String(g[k] || '').replace(/,/g, '')); return Number.isFinite(v) ? v : null; };
+    const path = (g['category-path'] || '').split('/'); // sale/piso/barcelona/vallesoccidental/terrassa
+    seen.add(id);
+    items.push({
+      id, url: SVH + href, type, sub: g.propertySubtype && g.propertySubtype !== 'sin filtros' ? g.propertySubtype : (path[1] || null),
+      title: spans[0] || null, street: spans.length >= 4 ? spans[1] : null, town: spans.length >= 3 ? spans[spans.length - 2] : null, prov: spans.length >= 2 ? spans[spans.length - 1] : null,
+      townSlug: path[4] || null, provSlug: path[2] || null,
+      price: num('price'), offerAmount: num('offer-amount'), offerPct: num('offer-percent'), m2: num('m2'), hab: num('room-num'), banos: num('bath-num'),
+      occupied: /sinposesion/i.test(g['without-posession'] || ''), negotiable: g['is-negotiable-price'] === 'yes', noKeys: g['llaves-no-disponibles'] === 'yes',
+      state: g.state || null, brand: g.brand || null, promo: /\/promociones\//.test(href) || g['is-comercial-promotion'] === 'yes', imgs,
+    });
+  });
+  return { items, total };
+}
+
+async function svhGet(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'es-ES,es;q=0.9', Accept: 'text/html' }, signal: AbortSignal.timeout(60000) });
+  if (r.status === 404) return null;
+  const t = await r.text();
+  if (r.status === 403 || r.status === 429 || r.status === 503 || /<title>\s*Just a moment/i.test(t) || r.headers.get('cf-mitigated')) {
+    const e = new Error('HTTP ' + r.status + ' — the site\'s bot protection answered instead of the page'); e.final = true; throw e;
+  }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return t;
+}
+
+async function servihabitat() {
+  // provinces as the site names them, from its own sitemap (sitemap-es-<province>.xml)
+  const sm = await svhGet(SVH + '/es/sitemap-es.xml');
+  const provs = [...String(sm || '').matchAll(/sitemap-es-([a-z]+)\.xml/g)].map((m) => m[1]).filter((p) => !['general', 'categories', 'landings', 'blog'].includes(p));
+  if (provs.length < 40) throw new Error('could not read the province list (' + provs.length + ')');
+  const seen = new Map();
+  let requests = 0, fails = 0;
+  for (const prov of provs) {
+    for (const type of SVH_TYPES) {
+      let pages = 1;
+      for (let page = 1; page <= Math.min(pages, 60); page++) {
+        const url = SVH + '/es/venta/' + type + '/' + prov + (page > 1 ? '?delta=20&start=' + page : '');
+        let res = { items: [], total: 0 };
+        try {
+          const html = await svhGet(url); requests++;
+          if (html) res = parseServihabitat(html, type);
+        } catch (e) {
+          if (e.final) throw e;
+          fails++; if (fails > 25) throw new Error('too many failed pages');
+          console.log('servihabitat ' + type + '/' + prov + ' p' + page + ': ' + e.message);
+        }
+        if (page === 1) pages = Math.ceil(res.total / 20) || 1;
+        let fresh = 0;
+        for (const x of res.items) if (!seen.has(x.id)) { seen.set(x.id, x); fresh++; }
+        if (res.total) console.log(`servihabitat ${type}/${prov} p${page}: ${res.items.length} (of ${res.total})`);
+        await sleep(1500);
+        if (page > 1 && !fresh) break;
+      }
+    }
+  }
+  console.log('servihabitat: ' + requests + ' pages');
+  return [...seen.values()];
+}
+
 async function main() {
   // Each seller is independent: if one site refuses or fails, its previous file is kept and the other still refreshes.
-  const which = (process.env.BANK_SOURCES || 'altamira,solvia').split(',').map((x) => x.trim()).filter(Boolean);
+  const which = (process.env.BANK_SOURCES || 'altamira,solvia,servihabitat').split(',').map((x) => x.trim()).filter(Boolean);
   let ok = 0;
   if (which.includes('altamira')) {
     try {
@@ -165,7 +256,16 @@ async function main() {
       ok++;
     } catch (e) { console.log('::warning::Solvia not refreshed (' + e.message + ') — keeping the previous data'); }
   }
+  if (which.includes('servihabitat')) {
+    try {
+      const items = await servihabitat();
+      console.log('servihabitat total', items.length);
+      if (items.length < 150) throw new Error('too few properties (' + items.length + ')');
+      fs.writeFileSync(SVH_OUT, JSON.stringify({ fetchedAt: new Date().toISOString(), source: SVH, items }));
+      ok++;
+    } catch (e) { console.log('::warning::Servihabitat not refreshed (' + e.message + ') — keeping the previous data'); }
+  }
   if (!ok) throw new Error('No seller could be refreshed');
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e); process.exit(1); });
-export { parseSolvia, altUrl, slug, provSlug };
+export { parseSolvia, parseServihabitat, altUrl, slug, provSlug };
