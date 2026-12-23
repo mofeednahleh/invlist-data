@@ -294,6 +294,13 @@ async function aliseda() {
   return [...seen.values()];
 }
 
+// A run that comes back far smaller than the last one is a partial scrape, not a real change: keep the old file.
+function notPartial(n, file) {
+  let before = 0;
+  try { before = JSON.parse(fs.readFileSync(file, 'utf8')).items.length; } catch (e) { return; }
+  if (n < before * 0.7) throw new Error('only ' + n + ' properties, was ' + before + ' (partial result)');
+}
+
 async function main() {
   // Each seller is independent: if one site refuses or fails, its previous file is kept and the other still refreshes.
   const which = (process.env.BANK_SOURCES || 'altamira,solvia,servihabitat,aliseda').split(',').map((x) => x.trim()).filter(Boolean);
@@ -303,6 +310,7 @@ async function main() {
       const items = await altamira();
       console.log('altamira total', items.length);
       if (items.length < 200) throw new Error('too few properties (' + items.length + ')');
+      notPartial(items.length, ALT_OUT);
       fs.writeFileSync(ALT_OUT, JSON.stringify({ fetchedAt: new Date().toISOString(), source: 'https://www.altamirainmuebles.com', items }));
       ok++;
     } catch (e) { console.log('::warning::Altamira not refreshed (' + e.message + ') — keeping the previous data'); }
@@ -312,6 +320,7 @@ async function main() {
       const items = await solvia();
       console.log('solvia total', items.length);
       if (items.length < 300) throw new Error('too few properties (' + items.length + ')');
+      notPartial(items.length, SOL_OUT);
       fs.writeFileSync(SOL_OUT, JSON.stringify({ fetchedAt: new Date().toISOString(), source: 'https://www.solvia.es', fmt: 2, items }));
       ok++;
     } catch (e) { console.log('::warning::Solvia not refreshed (' + e.message + ') — keeping the previous data'); }
@@ -321,6 +330,7 @@ async function main() {
       const items = await servihabitat();
       console.log('servihabitat total', items.length);
       if (items.length < 150) throw new Error('too few properties (' + items.length + ')');
+      notPartial(items.length, SVH_OUT);
       fs.writeFileSync(SVH_OUT, JSON.stringify({ fetchedAt: new Date().toISOString(), source: SVH, items }));
       ok++;
     } catch (e) { console.log('::warning::Servihabitat not refreshed (' + e.message + ') — keeping the previous data'); }
@@ -330,6 +340,7 @@ async function main() {
       const items = await aliseda();
       console.log('aliseda total', items.length);
       if (items.length < 300) throw new Error('too few properties (' + items.length + ')');
+      notPartial(items.length, ALI_OUT);
       fs.writeFileSync(ALI_OUT, JSON.stringify({ fetchedAt: new Date().toISOString(), source: ALI, items }));
       ok++;
     } catch (e) { console.log('::warning::Aliseda not refreshed (' + e.message + ') — keeping the previous data'); }
