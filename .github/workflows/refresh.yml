@@ -72,6 +72,10 @@ jobs:
       - name: Map points
         continue-on-error: true
         run: node scripts/build-map.mjs data raw/geo-street.json
+      - name: Gem finder
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 scripts/gems.py
       - name: Save to the repository
         run: |
           git config user.name  "invlist-bot"
