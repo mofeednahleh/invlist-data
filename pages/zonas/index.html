@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subastas y pisos de bancos por provincia y municipio</title>
+<meta name="description" content="Una página por provincia y por los municipios con más inmuebles, con datos actualizados cada día.">
+<link rel="canonical" href="https://invlist.com/zonas/">
+<link rel="alternate" hreflang="es" href="https://invlist.com/zonas/">
+<link rel="alternate" hreflang="en" href="https://invlist.com/en/areas/">
+<link rel="alternate" hreflang="x-default" href="https://invlist.com/zonas/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Invest List">
+<meta property="og:title" content="Subastas y pisos de bancos por provincia y municipio"><meta property="og:description" content="Una página por provincia y por los municipios con más inmuebles, con datos actualizados cada día."><meta property="og:url" content="https://invlist.com/zonas/">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script>try{localStorage.setItem('invlist.lang','es')}catch(e){}</script>
+<script src="/i18n.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/auctions.css">
+<style>
+.z-head { padding: 34px 0 24px; border-bottom: 1px solid var(--rule); }
+.z-head h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(32px, 4.4vw, 54px); letter-spacing: -0.025em; line-height: 1.04; margin: 8px 0 0; max-width: 900px; }
+.z-crumbs { font-size: 13px; color: var(--ink-3); display: flex; gap: 6px; flex-wrap: wrap; }
+.z-crumbs a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.z-lead { font-size: 17px; line-height: 1.6; color: var(--ink-2); max-width: 760px; margin: 16px 0 0; }
+.z-main { padding-top: 28px; padding-bottom: 60px; display: grid; gap: 40px; }
+.z-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--paper); margin: 0; overflow: hidden; }
+.z-figs > div { padding: 16px 18px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-right: -1px; margin-bottom: -1px; }
+.z-figs dt { font-size: 13px; color: var(--ink-3); margin: 0 0 6px; }
+.z-figs dd { margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 500; letter-spacing: -0.01em; }
+.z-sec h2 { font-family: var(--serif); font-weight: 500; font-size: 28px; letter-spacing: -0.015em; margin: 0 0 6px; }
+.z-sec > p { color: var(--ink-2); max-width: 760px; margin: 0 0 14px; line-height: 1.6; }
+.z-tbl { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-lg); overflow: hidden; }
+.z-tbl th { text-align: left; font-weight: 500; color: var(--ink-3); font-size: 12.5px; padding: 10px 12px; border-bottom: 1px solid var(--rule); background: var(--bg-2); }
+.z-tbl td { padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.z-tbl tr:last-child td { border-bottom: none; }
+.z-tbl td.n, .z-tbl th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.z-tbl a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.z-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.z-links { display: flex; gap: 10px; flex-wrap: wrap; }
+.z-links a { display: inline-flex; padding: 10px 16px; border-radius: 8px; border: 1.5px solid var(--ink); font-weight: 600; font-size: 14px; color: var(--ink); }
+.z-links a.p { background: var(--primary); border-color: var(--primary); color: #fff; }
+.z-faq dt { font-weight: 600; margin: 18px 0 6px; font-size: 16px; }
+.z-faq dd { margin: 0; color: var(--ink-2); line-height: 1.6; max-width: 760px; }
+.z-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.z-chips a { padding: 7px 12px; border: 1px solid var(--rule-2); border-radius: 999px; font-size: 14px; background: var(--paper); }
+.z-chips a:hover { border-color: var(--primary); color: var(--primary); }
+.z-note { font-size: 12.5px; color: var(--ink-3); line-height: 1.6; max-width: 900px; }
+@media (max-width: 640px) { .z-tbl .hide-s { display: none; } .z-figs dd { font-size: 22px; } }
+</style>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "CollectionPage", "name": "Subastas y pisos de bancos por provincia y municipio", "url": "https://invlist.com/zonas/", "inLanguage": "es"}</script>
+</head>
+<body>
+<header class="nav">
+  <div class="container nav-inner">
+    <a href="/index.html" class="logo"><span class="dot"></span><span class="word"><strong>invest</strong><em>list</em></span></a>
+    <nav class="nav-links"><a href="/results.html" data-t="nav.auctions">Subastas</a><a href="/bank.html" data-t="nav.bank">Inmuebles de bancos</a><a href="/gems.html" data-t="nav.gems">Chollos</a><a href="/opportunities.html" data-t="nav.opps">Oportunidades</a><a href="/map.html" data-t="nav.map">Mapa</a><a href="/index.html#how" data-t="nav.how">Cómo funciona</a></nav>
+    <div class="nav-spacer"></div>
+    <a href="/signin.html" class="text-sm text-mut" data-i18n="nav.signin">Iniciar sesión</a>
+    <a href="/post.html" class="btn primary sm"><i class="ph ph-plus"></i> <span data-t="nav.post">Publicar oportunidad</span></a>
+    <button class="nav-toggle" id="nav-toggle" aria-label="Menu"><i class="ph ph-list"></i></button>
+  </div>
+</header>
+<section class="z-head"><div class="container"><h1>Subastas y pisos de bancos por zona</h1><p class="z-lead">Una página por provincia y por los municipios con más inmuebles, con datos actualizados cada día.</p></div></section><main class="container z-main"><section class="z-sec"><h2>Provincias</h2><div class="z-chips"><a href="/zonas/provincia-a-coruna.html">A Coruña <span class="text-mut">(174)</span></a><a href="/zonas/provincia-alava.html">Álava <span class="text-mut">(73)</span></a><a href="/zonas/provincia-albacete.html">Albacete <span class="text-mut">(92)</span></a><a href="/zonas/provincia-alicante.html">Alicante <span class="text-mut">(867)</span></a><a href="/zonas/provincia-almeria.html">Almería <span class="text-mut">(362)</span></a><a href="/zonas/provincia-asturias.html">Asturias <span class="text-mut">(278)</span></a><a href="/zonas/provincia-avila.html">Ávila <span class="text-mut">(50)</span></a><a href="/zonas/provincia-badajoz.html">Badajoz <span class="text-mut">(176)</span></a><a href="/zonas/provincia-barcelona.html">Barcelona <span class="text-mut">(3.237)</span></a><a href="/zonas/provincia-bizkaia.html">Bizkaia <span class="text-mut">(125)</span></a><a href="/zonas/provincia-burgos.html">Burgos <span class="text-mut">(144)</span></a><a href="/zonas/provincia-caceres.html">Cáceres <span class="text-mut">(63)</span></a><a href="/zonas/provincia-cadiz.html">Cádiz <span class="text-mut">(235)</span></a><a href="/zonas/provincia-cantabria.html">Cantabria <span class="text-mut">(134)</span></a><a href="/zonas/provincia-castellon.html">Castellón <span class="text-mut">(396)</span></a><a href="/zonas/provincia-ceuta.html">Ceuta <span class="text-mut">(10)</span></a><a href="/zonas/provincia-ciudad-real.html">Ciudad Real <span class="text-mut">(207)</span></a><a href="/zonas/provincia-cordoba.html">Córdoba <span class="text-mut">(238)</span></a><a href="/zonas/provincia-cuenca.html">Cuenca <span class="text-mut">(73)</span></a><a href="/zonas/provincia-gipuzkoa.html">Gipuzkoa <span class="text-mut">(60)</span></a><a href="/zonas/provincia-girona.html">Girona <span class="text-mut">(722)</span></a><a href="/zonas/provincia-granada.html">Granada <span class="text-mut">(290)</span></a><a href="/zonas/provincia-guadalajara.html">Guadalajara <span class="text-mut">(110)</span></a><a href="/zonas/provincia-huelva.html">Huelva <span class="text-mut">(154)</span></a><a href="/zonas/provincia-huesca.html">Huesca <span class="text-mut">(114)</span></a><a href="/zonas/provincia-illes-balears.html">Illes Balears <span class="text-mut">(127)</span></a><a href="/zonas/provincia-jaen.html">Jaén <span class="text-mut">(360)</span></a><a href="/zonas/provincia-la-rioja.html">La Rioja <span class="text-mut">(214)</span></a><a href="/zonas/provincia-las-palmas.html">Las Palmas <span class="text-mut">(292)</span></a><a href="/zonas/provincia-leon.html">León <span class="text-mut">(163)</span></a><a href="/zonas/provincia-lleida.html">Lleida <span class="text-mut">(575)</span></a><a href="/zonas/provincia-lugo.html">Lugo <span class="text-mut">(74)</span></a><a href="/zonas/provincia-madrid.html">Madrid <span class="text-mut">(530)</span></a><a href="/zonas/provincia-malaga.html">Málaga <span class="text-mut">(193)</span></a><a href="/zonas/provincia-melilla.html">Melilla <span class="text-mut">(1)</span></a><a href="/zonas/provincia-murcia.html">Murcia <span class="text-mut">(1.162)</span></a><a href="/zonas/provincia-navarra.html">Navarra <span class="text-mut">(188)</span></a><a href="/zonas/provincia-ourense.html">Ourense <span class="text-mut">(35)</span></a><a href="/zonas/provincia-palencia.html">Palencia <span class="text-mut">(36)</span></a><a href="/zonas/provincia-pontevedra.html">Pontevedra <span class="text-mut">(124)</span></a><a href="/zonas/provincia-salamanca.html">Salamanca <span class="text-mut">(91)</span></a><a href="/zonas/provincia-santa-cruz-de-tenerife.html">Santa Cruz de Tenerife <span class="text-mut">(186)</span></a><a href="/zonas/provincia-segovia.html">Segovia <span class="text-mut">(55)</span></a><a href="/zonas/provincia-sevilla.html">Sevilla <span class="text-mut">(610)</span></a><a href="/zonas/provincia-soria.html">Soria <span class="text-mut">(8)</span></a><a href="/zonas/provincia-tarragona.html">Tarragona <span class="text-mut">(1.214)</span></a><a href="/zonas/provincia-teruel.html">Teruel <span class="text-mut">(44)</span></a><a href="/zonas/provincia-toledo.html">Toledo <span class="text-mut">(201)</span></a><a href="/zonas/provincia-valencia.html">Valencia <span class="text-mut">(738)</span></a><a href="/zonas/provincia-valladolid.html">Valladolid <span class="text-mut">(185)</span></a><a href="/zonas/provincia-zamora.html">Zamora <span class="text-mut">(70)</span></a><a href="/zonas/provincia-zaragoza.html">Zaragoza <span class="text-mut">(293)</span></a></div></section><section class="z-sec"><h2>Municipios</h2><div class="z-chips"><a href="/zonas/alicante.html">Alicante <span class="text-mut">(92)</span></a><a href="/zonas/almeria.html">Almería <span class="text-mut">(60)</span></a><a href="/zonas/badalona.html">Badalona <span class="text-mut">(216)</span></a><a href="/zonas/barcelona.html">Barcelona <span class="text-mut">(311)</span></a><a href="/zonas/blanes.html">Blanes <span class="text-mut">(51)</span></a><a href="/zonas/cartagena.html">Cartagena <span class="text-mut">(130)</span></a><a href="/zonas/castellon-de-la-plana.html">Castellón de la Plana <span class="text-mut">(53)</span></a><a href="/zonas/cordoba.html">Córdoba <span class="text-mut">(82)</span></a><a href="/zonas/corralejo-la-oliva.html">Corralejo (La Oliva) <span class="text-mut">(96)</span></a><a href="/zonas/dos-hermanas.html">Dos Hermanas <span class="text-mut">(95)</span></a><a href="/zonas/el-ejido.html">El Ejido <span class="text-mut">(54)</span></a><a href="/zonas/el-vendrell.html">El Vendrell <span class="text-mut">(76)</span></a><a href="/zonas/elda.html">Elda <span class="text-mut">(54)</span></a><a href="/zonas/girona.html">Girona <span class="text-mut">(61)</span></a><a href="/zonas/granollers.html">Granollers <span class="text-mut">(57)</span></a><a href="/zonas/jaen.html">Jaén <span class="text-mut">(75)</span></a><a href="/zonas/l-hospitalet-de-llobregat.html">L&#x27;Hospitalet de Llobregat <span class="text-mut">(104)</span></a><a href="/zonas/las-palmas-de-gran-canaria.html">Las Palmas de Gran Canaria <span class="text-mut">(55)</span></a><a href="/zonas/lleida.html">Lleida <span class="text-mut">(186)</span></a><a href="/zonas/madrid.html">Madrid <span class="text-mut">(160)</span></a><a href="/zonas/manresa.html">Manresa <span class="text-mut">(115)</span></a><a href="/zonas/mataro.html">Mataró <span class="text-mut">(125)</span></a><a href="/zonas/molina-de-segura.html">Molina de Segura <span class="text-mut">(51)</span></a><a href="/zonas/montcada-i-reixac.html">Montcada i Reixac <span class="text-mut">(53)</span></a><a href="/zonas/murcia.html">Murcia <span class="text-mut">(213)</span></a><a href="/zonas/olot.html">Olot <span class="text-mut">(51)</span></a><a href="/zonas/orihuela.html">Orihuela <span class="text-mut">(71)</span></a><a href="/zonas/oviedo.html">Oviedo <span class="text-mut">(90)</span></a><a href="/zonas/reus.html">Reus <span class="text-mut">(109)</span></a><a href="/zonas/roquetas-de-mar.html">Roquetas de Mar <span class="text-mut">(57)</span></a><a href="/zonas/rubi.html">Rubí <span class="text-mut">(66)</span></a><a href="/zonas/sabadell.html">Sabadell <span class="text-mut">(168)</span></a><a href="/zonas/santa-coloma-de-gramenet.html">Santa Coloma de Gramenet <span class="text-mut">(74)</span></a><a href="/zonas/sevilla.html">Sevilla <span class="text-mut">(161)</span></a><a href="/zonas/tarragona.html">Tarragona <span class="text-mut">(106)</span></a><a href="/zonas/terrassa.html">Terrassa <span class="text-mut">(181)</span></a><a href="/zonas/tordera.html">Tordera <span class="text-mut">(50)</span></a><a href="/zonas/torrevieja.html">Torrevieja <span class="text-mut">(80)</span></a><a href="/zonas/tortosa.html">Tortosa <span class="text-mut">(114)</span></a><a href="/zonas/valencia.html">Valencia <span class="text-mut">(56)</span></a><a href="/zonas/valladolid.html">Valladolid <span class="text-mut">(62)</span></a><a href="/zonas/valls.html">Valls <span class="text-mut">(60)</span></a><a href="/zonas/vilanova-i-la-geltru.html">Vilanova i la Geltrú <span class="text-mut">(55)</span></a><a href="/zonas/villena.html">Villena <span class="text-mut">(54)</span></a><a href="/zonas/zaragoza.html">Zaragoza <span class="text-mut">(89)</span></a></div></section><p class="z-note">Datos del 26 de diciembre de 2026. Subastas: Portal de Subastas de la Agencia Estatal BOE. Inmuebles de bancos: webs públicas de Altamira, Solvia (Haya), Servihabitat y Aliseda; cada ficha enlaza con el anuncio original. Las medianas son orientativas, no una tasación.</p></main>
+<footer class="ac-foot">
+  <div class="container">
+    <div class="ac-disclaimer" style="margin-top:0;border-top:none;padding-top:0"><p>Datos: Portal de Subastas del BOE y webs públicas de Altamira, Solvia/Haya, Servihabitat y Aliseda. Invest List no es una inmobiliaria ni gestiona pujas.</p>
+      <span class="mono"><a href="/zonas/">Zonas</a> · <a href="/informe/">Informes mensuales</a> · <a href="/terms.html">Términos</a> · <a href="/privacy.html">Privacidad</a> · <a href="mailto:admin@invlist.com">admin@invlist.com</a></span></div>
+  </div>
+</footer>
+<script src="/config.js"></script>
+<script src="/auth.js"></script>
+<script src="/auctions.js"></script>
+<script>
+// The language switch on these pages opens the same page in the other language.
+window.addEventListener('i18n:changed', function (ev) { if (ev.detail && ev.detail.lang && ev.detail.lang !== 'es') location.href = '/en/areas/'; });
+</script>
+</body>
+</html>

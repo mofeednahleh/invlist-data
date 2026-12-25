@@ -76,11 +76,18 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: python3 scripts/gems.py
+      - name: Area pages and monthly report
+        continue-on-error: true
+        run: python3 scripts/build_pages.py
+      - name: Tell search engines what changed (IndexNow)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 scripts/indexnow.py
       - name: Save to the repository
         run: |
           git config user.name  "invlist-bot"
           git config user.email "admin@invlist.com"
-          git add data raw
+          git add data raw pages
           if git diff --staged --quiet; then echo "No changes"; exit 0; fi
           git commit -m "Refresh data $(date -u +%Y-%m-%d)"
           for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && exit 0; git rebase --abort 2>/dev/null; sleep 10; done
