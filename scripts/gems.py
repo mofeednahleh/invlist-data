@@ -384,7 +384,7 @@ def score_auctions(grid, tmed):
         ceiling = 0.70 * market - (x.get('cargas') or 0)
         if ceiling <= (x.get('min') or 0):
             continue
-        out.append({'id': x['id'], 'lot': x.get('lot'), 'town': x.get('town'), 'prov': x.get('prov'),
+        out.append({'id': x['id'], 'lot': x.get('lot'), 'lots': x.get('lots'), 'town': x.get('town'), 'prov': x.get('prov'),
                     'addr': x.get('addr'), 'm2': x['m2'], 'val': x.get('val'), 'min': x.get('min'),
                     'cargas': x.get('cargas') or 0, 'end': x.get('end'), 'pos': x.get('pos'),
                     'market': round(market, -3), 'ceiling': round(ceiling, -3), 'ncomps': n,
