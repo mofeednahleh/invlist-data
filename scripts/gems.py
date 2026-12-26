@@ -28,6 +28,7 @@ SIZE_BAND = (0.6, 1.6)          # comparable homes: 60%–160% of this home's si
 MIN_COMPS = 6
 GEM_RATIO = (0.35, 0.70)        # price per m² vs nearby median: 35–70% = gem
 SOFT_RATIO = (0.50, 0.85)        # home page "soft gems": 15–50% below similar homes nearby
+SOFT_RENO_MIN = 0.35            # …or up to 65% below when the listing says it needs works
 SOFT_AREA_MIN = 0.85            # …in a part of town no more than 15% below the town's level
 AREA_MIN = 0.95                 # nearby median ÷ town median (same group)
 HOT_CONTACTS, HOT_SAVES = 100, 15
@@ -207,17 +208,22 @@ def home_cuts(idx, h, rows):
             recent.append(c)
     recent.sort(key=lambda c: (c['dropOn'], c['drop']), reverse=True)
     # "Soft gems": clearly cheaper than similar homes nearby (15–50% below), in a part of town
-    # that's fine even if a bit below the town's level, with no known problem and no works
-    # flagged. Looser than the gem rules on purpose.
+    # that's fine even if a bit below the town's level, with no known problem. Homes that need
+    # works are welcome (buyers look for them) and may be up to 65% below. Looser than gems on purpose.
     picks = []
     for r in rows:
         i = item.get(r['id'])
         ratio, area = r.get('ratio'), r.get('area')
-        if not i or not i.get('photo') or (i.get('price') or 0) < 25000 or r['src'] in stale or r['trap'] or r.get('stale') or r.get('reno'):
+        reno = bool(r.get('reno'))
+        if not i or not i.get('photo') or (i.get('price') or 0) < (15000 if reno else 25000) or r['src'] in stale or r['trap'] or r.get('stale'):
             continue
-        if ratio is None or area is None or area < SOFT_AREA_MIN or not (SOFT_RATIO[0] <= ratio <= SOFT_RATIO[1]):
+        lo = SOFT_RENO_MIN if reno else SOFT_RATIO[0]
+        if ratio is None or area is None or area < SOFT_AREA_MIN or not (lo <= ratio <= SOFT_RATIO[1]):
             continue
-        picks.append(dict(i, soft=True, below=round(1 - ratio, 3), nearm2=round(r['med'])))
+        c = dict(i, soft=True, below=round(1 - ratio, 3), nearm2=round(r['med']))
+        if reno:
+            c['works'] = True
+        picks.append(c)
     picks.sort(key=lambda c: -c['below'])
     # Home page shows 6: the 4 newest drops, then 2 of the best deals; the rest are spares.
     order = recent[:4] + picks[:2] + recent[4:] + picks[2:]
