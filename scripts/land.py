@@ -21,7 +21,7 @@ Catastro answers are cached in raw/land-catastro.json (90 days); page checks in 
 Time budget LAND_BUDGET_MIN (default 15 min); what is left continues next run.
 Writes data/land-gems.json.
 """
-import json, math, os, re, statistics, sys, time, urllib.request
+import json, math, os, re, statistics, subprocess, sys, time, urllib.request
 from collections import defaultdict
 from datetime import timedelta
 
@@ -38,6 +38,7 @@ SCARCE_R, TOWN_R = 150, 300
 HOUSE_RX = re.compile(r'\bcasa\b|vivienda|mas[ií]a|cortijo|chalet|caser[ií]o|alquer[ií]a|edificaci[oó]n|construcci[oó]n existente|con casa|nave agr[ií]cola|almac[eé]n agr[ií]cola', re.I)
 URBAN_REF = re.compile(r'^\d{7}[A-Z]{2}\d{4}[A-Z]$')   # urban parcel; rural ones read 5 digits + letter + 8 digits
 TOP = 60
+ERRORS = []
 
 
 def left():
@@ -76,9 +77,19 @@ def wfs(kind, lat, lng, r):
     svc, typ = ('wfsCP', 'CP:CadastralParcel') if kind == 'cp' else ('wfsBU', 'BU:Building')
     url = (f'https://ovc.catastro.meh.es/INSPIRE/{svc}.aspx?service=wfs&version=2.0.0&request=GetFeature'
            f'&typeNames={typ}&srsName=EPSG::25830&bbox={bb}')
-    req = urllib.request.Request(url, headers={'User-Agent': gems.UA})
-    with urllib.request.urlopen(req, timeout=120) as res:
-        txt = res.read().decode('iso-8859-1', 'replace')
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': gems.UA})
+        with urllib.request.urlopen(req, timeout=120) as res:
+            txt = res.read().decode('iso-8859-1', 'replace')
+    except Exception as e:
+        # Python's certificate store may not hold Catastro's issuer; Node's does.
+        ERRORS.append(f'python: {e}'[:200])
+        js = ("const r=await fetch(process.argv[1],{headers:{'User-Agent':process.argv[2]},signal:AbortSignal.timeout(120000)});"
+              "if(!r.ok)throw new Error('HTTP '+r.status);process.stdout.write(Buffer.from(await r.arrayBuffer()).toString('latin1'))")
+        p = subprocess.run(['node', '--input-type=module', '-e', js, url, gems.UA], capture_output=True, timeout=150)
+        if p.returncode:
+            raise RuntimeError(p.stderr.decode()[-300:])
+        txt = p.stdout.decode('latin-1')
     if kind == 'cp':
         return sorted(set(re.findall(r'<cp:nationalCadastralReference>([^<]+)<', txt)))
     return sorted(set(m[:14] for m in re.findall(r'<base:localId>([^<]+)<', txt)))
@@ -96,6 +107,7 @@ def surroundings(pt, cache, r):
         built = set(wfs('bu', pt[0], pt[1], r))
     except Exception as e:
         print('  catastro error', e)
+        ERRORS.append(f'catastro: {e}'[:300])
         return None
     urban = [p for p in parcels if URBAN_REF.match(p)]
     c = {'at': NOW.isoformat(), 'urban': len(urban), 'built': sum(1 for p in urban if p in built),
@@ -170,18 +182,20 @@ def rows():
 def main():
     R = rows()
     # price medians from bank asking prices: urban by town, the others by province
+    # Land price per m2 falls fast with size, so a plot is compared only with plots of a similar size
+    # (a third to three times its area).
     med = defaultdict(list)
     for r in R:
         if r['auction'] or r['traps']:
             continue
         key = (r['cls'], gems.norm_town(r['town']) if r['cls'] == 'urban' else gems.norm_town(r['prov']))
-        med[key].append(r['eur'])
+        med[key].append((r['m2'], r['eur']))
     cands = []
     for r in R:
         if r['traps']:
             continue
         key = (r['cls'], gems.norm_town(r['town']) if r['cls'] == 'urban' else gems.norm_town(r['prov']))
-        v = med.get(key) or []
+        v = [e for m2, e in med.get(key) or [] if r['m2'] / 3 <= m2 <= r['m2'] * 3]
         if len(v) < MIN_COMPS:
             continue
         m = statistics.median(v)
@@ -250,7 +264,7 @@ def main():
 
     res = {k: [card(r) for r in v[:TOP]] for k, v in out.items()}
     res['meta'] = {'updatedAt': NOW.isoformat(), 'plots': len(R), 'cheap': len(cands), 'pending': pending,
-                   'counts': {k: len(v) for k, v in out.items()},
+                   'counts': {k: len(v) for k, v in out.items()}, 'errors': ERRORS[:5],
                    'rules': {'cheap': CHEAP, 'minComps': MIN_COMPS, 'scarceRadiusM': SCARCE_R, 'townRadiusM': TOWN_R}}
     gems.save(os.path.join(DATA, 'land-gems.json'), res)
     print(f"land gems: urban {len(out['urban'])} · urbanizable {len(out['urbanizable'])} · rustic {len(out['rustic'])}"
