@@ -487,6 +487,10 @@ def score_auctions(grid, tmed):
             continue
         if x.get('m2') < 25 or x.get('m2') > 600:
             continue
+        # Gems are clean deals only: an occupied home, or one where someone else holds rights
+        # (usufruct, lease with rights), stays in the auction list but is never a gem.
+        if x.get('pos') in ('occupied', 'rights'):
+            continue
         home = {'id': x['id'], 'pt': (x['lat'], x['lng']), 'm2': x['m2'], 'group': 'flat'}
         med, n, radius = comps_for(home, grid)
         if not med:
