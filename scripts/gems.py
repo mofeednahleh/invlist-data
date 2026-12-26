@@ -184,13 +184,28 @@ class Grid:
                         yield h
 
 
+def street_key(c):
+    """Same street and number: a new-build development or a block sold unit by unit."""
+    return re.sub(r'\W+', ' ', (c['d'].get('addr') or '').lower()).strip() or f"{c['pt'][0]:.4f},{c['pt'][1]:.4f}"
+
+
 def comps_for(home, grid):
+    """Median €/m² of similar homes nearby. Identical units of one development (same street, same
+    price, same size) count once, and no building adds more than 2 comparables, so a single
+    promotion can't set the price of a whole area."""
     lo, hi = home['m2'] * SIZE_BAND[0], home['m2'] * SIZE_BAND[1]
     for radius in (RADIUS_KM, RADIUS_FALLBACK_KM):
-        vals = [c['ppm2'] for c in grid.near(home['pt'], radius)
-                if c['id'] != home['id'] and c['group'] == home['group'] and lo <= c['m2'] <= hi
-                and not c['trap']]
-        if len(vals) >= MIN_COMPS:
+        seen, per_street, vals = set(), defaultdict(int), []
+        for c in grid.near(home['pt'], radius):
+            if c['id'] == home['id'] or c['group'] != home['group'] or not (lo <= c['m2'] <= hi) or c['trap']:
+                continue
+            sk = street_key(c)
+            dup = (sk, round(c['price'], -2), round(c['m2']))
+            if dup in seen or per_street[sk] >= 2:
+                continue
+            seen.add(dup); per_street[sk] += 1
+            vals.append(c['ppm2'])
+        if len(vals) >= MIN_COMPS and len(per_street) >= 4:
             return statistics.median(vals), len(vals), radius
     return None, len(vals), None
 
@@ -242,9 +257,11 @@ def bank_rows():
 
 
 def town_medians(rows):
-    by = defaultdict(list)
+    by, seen = defaultdict(list), set()
     for r in rows:
-        if not r['trap']:
+        k = (street_key(r), round(r['price'], -2), round(r['m2']))
+        if not r['trap'] and k not in seen:
+            seen.add(k)
             by[(r['tkey'], r['group'])].append(r['ppm2'])
     return {k: (statistics.median(v), len(v)) for k, v in by.items() if len(v) >= 8}
 
@@ -316,8 +333,13 @@ def check_listings(cands):
     fresh = (NOW - timedelta(days=CHECK_DAYS)).isoformat()
     todo = [r for r in cands if r['src'] in ('solvia', 'servihabitat')
             and (cache.get(r['id'], {}).get('at', '') < fresh) and r['d'].get('url')]
-    blocks, done = 0, 0
-    for r in todo[:CHECK_LIMIT]:
+    blocks, done, tried = defaultdict(int), 0, 0
+    for r in todo:
+        if tried >= CHECK_LIMIT:
+            break
+        if blocks[r['src']] >= MAX_BLOCKS:
+            continue        # this seller refuses our reader today: leave its pages alone, carry on with the others
+        tried += 1
         try:
             status, html = fetch(r['d']['url'])
             p = parse_page(r['src'], html)
@@ -329,11 +351,10 @@ def check_listings(cands):
         except Exception as e:
             code = getattr(e, 'code', None)
             if code in (403, 429, 503):
-                blocks += 1
+                blocks[r['src']] += 1
                 print(f'  blocked ({code}) on {r["src"]}')
-                if blocks >= MAX_BLOCKS:
-                    print('  too many blocks, stopping page checks for this run')
-                    break
+                if blocks[r['src']] == MAX_BLOCKS:
+                    print(f'  {r["src"]} keeps refusing: no more of its pages this run')
             elif code == 404 or code == 410:
                 cache[r['id']] = {'at': NOW.isoformat(), 'ok': False, 'gone': True}
         time.sleep(CHECK_DELAY)
@@ -421,7 +442,12 @@ def main():
             continue
         r['med'], r['ncomps'], r['radius'] = med, n, radius
         r['ratio'] = r['ppm2'] / med
-        local = statistics.median([c['ppm2'] for c in grid.near(r['pt'], radius) if c['group'] == r['group']] or [med])
+        seen, near = set(), []
+        for c in grid.near(r['pt'], radius):
+            k = (street_key(c), round(c['price'], -2), round(c['m2']))
+            if c['group'] == r['group'] and k not in seen:
+                seen.add(k); near.append(c['ppm2'])
+        local = statistics.median(near or [med])
         tm = tmed.get((r['tkey'], r['group']))
         r['area'] = local / tm[0] if tm else None
         if r['ratio'] > GEM_RATIO[1]:
