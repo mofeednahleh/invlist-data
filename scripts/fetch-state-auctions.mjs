@@ -74,7 +74,8 @@ export function kind(text) {
   if (/\btrastero/.test(t)) return 'trastero';
   if (/\b(local|locales)\b/.test(t)) return 'local';
   if (/\b(nave|naves)\b/.test(t)) return 'nave';
-  if (/\brustic|\bpoligono \d|\bparaje\b|\bparcela \d+ del poligono/.test(t)) return 'rustica';
+  if (/\burbana\b/.test(t) && /\b(terreno|solar|parcela|suelo)\b/.test(t)) return 'solar';
+  if (/\brustic|\bpoligono \d|\bparaje\b|\bparcela \d+ del poligono|no urbanizable/.test(t)) return 'rustica';
   if (/\b(solar|solares|parcela|parcelas|terreno|terrenos|suelo)\b/.test(t)) return 'solar';
   if (/casa[- ]cuartel|comisaria|comandancia|edificio|cuartel|acuartelamiento/.test(t)) return 'edificio';
   return 'otros';
@@ -89,13 +90,17 @@ function date(d, mo, y, h = 23, mi = 59) {
 }
 
 /** Closing date for offers (or the auction day if that's all the notice gives). */
+const DAY_WORDS = { uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14,
+  quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24,
+  veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, 'treinta y uno': 31 };
 export function closing(text) {
-  const t = text.replace(/\s+/g, ' ');
+  const t = text.replace(/\s+/g, ' ').replace(/\bd[ií]a ([a-zá-ú]+(?: y uno)?) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)/gi,
+    (all, w, mo) => (DAY_WORDS[fold(w)] ? `día ${DAY_WORDS[fold(w)]} de ${mo}` : all));
   let m = t.match(/hasta las (\d{1,2})(?:[:.,](\d{2}))? horas del d[ií]a (\d{1,2}) de ([a-zá-ú]+) de (\d{4})/i);
   if (m) return date(m[3], m[4], m[5], m[1], m[2] || '00');
   m = t.match(/(?:plazo[^.]{0,120}?(?:finalizar[áa]|termina[rá]*|concluir[áa])[^.]{0,40}?el d[ií]a|hasta el d[ií]a) (\d{1,2}) de ([a-zá-ú]+)(?: de (\d{4}))?/i);
   if (m) return date(m[1], m[2], m[3] || new Date().getFullYear());
-  m = t.match(/(?:se celebrar[áa]|tendr[áa] lugar|celebraci[óo]n)[^.]{0,140}?(?:el )?d[ií]a (\d{1,2}) de ([a-zá-ú]+) de (\d{4})/i);
+  m = t.match(/(?:se celebrar[áa]|tendr[áa] lugar|celebraci[óo]n)[^.]{0,140}?(?:el )?(?:d[ií]a )?(\d{1,2}) de ([a-zá-ú]+) de (\d{4})/i);
   if (m) return date(m[1], m[2], m[3]);
   return null;
 }
@@ -164,8 +169,10 @@ export function lots(text) {
     }
     const rc = (flat.match(/\b\d{7}[A-Z]{2}\d{4}[A-Z]\d{4}[A-Z]{2}\b/) || flat.match(/\b\d{5}[A-Z]\d{12}[A-Z]{2}\b/) || [])[0] || null;
     const m2 = (flat.match(/(?:superficie[^.\d]{0,40})?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?)\s*(?:m2|m²|metros cuadrados)/i) || [])[1];
-    const desc = flat.replace(/^[.\s]+/, '').replace(/^-?\s*(?:LOTE|Lote)\s*(?:n\.?\s?º|nº|n°|núm\.?|número|n\.)?\s*\d+\s*[.:\-–]?\s*/i, '').replace(/^\d{1,2}\s*[.\-]\s+/, '').slice(0, 260);
-    const town = (flat.match(/(?:municipio|t[ée]rmino municipal|localidad) de ([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñü' \-]{2,40}?)(?=[,.;(]| con | que | y )/) ||
+    const start = flat.slice(40).search(/\b(?:finca|urbana[:.]|r[úu]stica|vivienda|local|edificio|inmueble sito|casa sita|una casa|solar|parcela|porci[óo]n de terreno|antigua|antiguo)\b/i);
+    const body = /^\s*[.\-]?\s*(?:LOTE|Lote|\d{1,2}\s*[.\-])/.test(flat) || start < 0 ? flat : flat.slice(40 + start);
+    const desc = body.replace(/^[.\s]+/, '').replace(/^-?\s*(?:LOTE|Lote)\s*(?:n\.?\s?º|nº|n°|núm\.?|número|n\.)?\s*\d+\s*[.:\-–]?\s*/i, '').replace(/^\d{1,2}\s*[.\-]\s+/, '').slice(0, 260);
+    const town = (flat.match(/(?:municipio|t[ée]rmino municipal|localidad) de ([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñü' \-]{2,40}?)(?=[,.;:(]| con | que | y )/) ||
       flat.match(/\b(?:en|de) ([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ'\- ]{2,30}|[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?: (?:de |del |la |el )?[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+)*) \((?:[A-ZÁÉÍÓÚ][\wáéíóúñ ]+)\)/) || [])[1] || null;
     return { n, desc, val, rounds: rounds.length ? rounds : (val ? [val] : []), dep: dep ? euro(dep) : null, rc, m2: m2 ? euro(m2) : null, town: town ? town.trim() : null, sub: kind(desc) };
   }).filter((l) => l.val || l.rc || /finca|inmueble|vivienda|local|solar|parcela|casa|edificio/i.test(l.desc));
