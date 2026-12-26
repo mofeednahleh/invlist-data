@@ -3,6 +3,7 @@
 # invlist.com reads these files directly, so updates never need a Netlify deploy.
 #   - Auctions (BOE portal): every day
 #   - Ministry of Defence auctions (INVIED): every day (only a few auctions a year)
+#   - Other State property auctions announced in the BOE's section V-B (Patrimonio del Estado, TGSS, GIESE, ADIF): every day
 #   - Bank properties (Altamira, Solvia/Haya, Servihabitat, Aliseda): Mondays and Thursdays, or by hand ("bank" = true)
 #   - Street locations (CartoCiudad, IGN/CNIG, CC BY 4.0) for listings that only publish a street
 name: Refresh data
@@ -59,6 +60,10 @@ jobs:
         run: |
           npm i --no-save --no-package-lock --silent pdfjs-dist@4.4.168
           node scripts/fetch-invied.mjs data/invied.json
+      - name: State property auctions (BOE V-B — Hacienda, Seguridad Social, Defensa, Interior, ADIF)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node scripts/fetch-state-auctions.mjs data/state-auctions.json raw/boe-5b.json
       - name: Exact auction locations (Catastro)
         continue-on-error: true
         run: node scripts/geo-auctions.mjs data raw/geo-rc.json
