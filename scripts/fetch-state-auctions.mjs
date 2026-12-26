@@ -260,6 +260,7 @@ async function main() {
   for (const n of Object.values(cache.notices)) {
     const open = n.end ? new Date(n.end) >= now : n.pub >= recent;
     if (!open) continue;
+    if (n.mode === 'direct') continue;   // direct sales started by one buyer (usually the neighbour): not for our users
     for (const l of n.lots) {
       items.push({ id: `${n.id}-${l.n}`, boe: n.id, src: 'state', body: n.body, bodyName: BODY_NAMES[n.body], st: 'live', mode: n.mode || 'auction', pub: n.pub, end: n.end, lot: l.n, lots: n.lots.length,
         sub: l.sub, desc: l.desc, val: l.val, min: l.rounds[l.rounds.length - 1] || l.val, rounds: l.rounds, dep: l.dep, rc: l.rc, m2: l.m2, town: l.town, prov: n.prov,
