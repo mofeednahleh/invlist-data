@@ -147,7 +147,7 @@ def auctions(arch):
             arch[key] = r
     off = 0
     for key, r in arch.items():
-        if key not in seen and not r.get('off') and r.get('last', '') < TODAY:
+        if key not in seen and not r.get('off') and not r.get('bf') and r.get('last', '') < TODAY:
             r['off'] = TODAY          # no longer on the live lists: ended, suspended or cancelled
             off += 1
     return len(seen), off

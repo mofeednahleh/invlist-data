@@ -1,0 +1,40 @@
+# Nightly: adds auctions that ended before we started collecting (details + highest bid) to archive/auctions.jsonl.
+# Works through the BOE portal's concluded auctions a slice at a time; see scripts/backfill-results.mjs.
+name: Backfill auction results
+
+on:
+  schedule:
+    - cron: '40 1 * * *'   # every night at 01:40 UTC, well before the 05:20 refresh
+  push:
+    branches: [main]
+    paths: ['scripts/backfill-results.mjs']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Past auctions and their results
+        continue-on-error: true
+        env: { BACKFILL_MIN: '40' }
+        run: node scripts/backfill-results.mjs archive/auctions.jsonl raw/backfill.json
+      - name: Save to the repository
+        run: |
+          git config user.name  "invlist-bot"
+          git config user.email "admin@invlist.com"
+          git add archive raw/backfill.json
+          if git diff --staged --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Backfill auction results $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && exit 0; git rebase --abort 2>/dev/null; sleep 10; done
+          exit 1
