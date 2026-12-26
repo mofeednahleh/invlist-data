@@ -35,7 +35,8 @@ START = time.time()
 CHEAP = 0.60
 MIN_COMPS = 5
 SCARCE_R, TOWN_R = 150, 300
-HOUSE_RX = re.compile(r'\bcasa\b|vivienda|mas[ií]a|cortijo|chalet|caser[ií]o|alquer[ií]a|edificaci[oó]n|construcci[oó]n existente|con casa|nave agr[ií]cola|almac[eé]n agr[ií]cola', re.I)
+# A bare "casa" is often a place name ("Paraje Casa Lázaro"), so it only counts in phrases.
+HOUSE_RX = re.compile(r'con casa|casa de campo|casa de labor|casa rural|con vivienda|vivienda unifamiliar|mas[ií]a|cortijo|chalet|caser[ií]o|alquer[ií]a|con edificaci[oó]n|edificaci[oó]n existente|construcci[oó]n existente|nave agr[ií]cola|almac[eé]n agr[ií]cola', re.I)
 URBAN_REF = re.compile(r'^\d{7}[A-Z]{2}\d{4}[A-Z]$')   # urban parcel; rural ones read 5 digits + letter + 8 digits
 TOP = 60
 ERRORS = []
