@@ -111,12 +111,14 @@ function parseSolvia(html, ptype) {
     const tagsHtml = (card.match(/class="build-tags[^"]*"[^>]*>([\s\S]*?)<\/ul>/) || [])[1] || '';
     const lis = [...tagsHtml.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/g)].map((m) => ({ cls: m[1] + ' ' + m[2], t: text(m[2]) })).filter((x) => x.t);
     const tag = (k) => { const x = lis.find((l) => l.cls.includes(k)); return x ? x.t : null; };
+    // Badges like "EN SITUACIÓN ESPECIAL" (Solvia's flag for occupied / no possession) live in a separate list.
+    const etiq = [...card.matchAll(/<li\b[^>]*class="[^"]*\betiqueta\b[^"]*"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1])).filter(Boolean);
     const m2t = tag('icon-medidas');
     const m2 = m2t ? parseFloat(m2t.replace(/m\s*2$/i, '').replace(/,/g, '').trim()) : null;
     out.push({
       id: href[3], url: href[1], ptype, kind: href[2], title, prov: am[1] || null, town: am[2] || null, street: am[3] || null,
       lis: lis.map((l) => l.t.replace(/\s+/g, ' ').replace(/m\s+2$/i, 'm2')), price: fin, old: prev, disc, m2: Number.isFinite(m2) ? m2 : null,
-      hab: tag('icon-dormitorio') ? parseInt(tag('icon-dormitorio'), 10) || null : null, banos: tag('icon-bano') ? parseInt(tag('icon-bano'), 10) || null : null, imgs,
+      hab: tag('icon-dormitorio') ? parseInt(tag('icon-dormitorio'), 10) || null : null, banos: tag('icon-bano') ? parseInt(tag('icon-bano'), 10) || null : null, imgs, etiq,
     });
   }
   const total = parseInt(((html.match(/([\d.]+)\s*(?:Viviendas|Suelos|Locales|Naves|Edificios)\b/) || [])[1] || '0').replace(/\./g, ''), 10) || 0;

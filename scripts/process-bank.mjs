@@ -117,14 +117,15 @@ for (const x of sol.items || []) {
   const m2v = m2s ? parseFloat(m2s.replace(/m2/i, '').replace(/,/g, '').trim()) : null;
   x.m2 = m2v > 0 && m2v < 9999999 ? m2v : null;
   const kind = kindSol(x.ptype, x.kind);
-  const state = (x.lis || []).filter((s) => /[a-z]/i.test(s) && !/m2$/i.test(s));
+  const state = (x.lis || []).filter((s) => /[a-z]/i.test(s) && !/m2$/i.test(s)).concat(x.etiq || []);
+  const special = state.some((s) => /situaci[oó]n especial/i.test(s));
   out.push({
     id: 'sol-' + x.id, src: 'solvia', kind, sub: solSub(x.kind), title: x.title || null,
     town: titleCase(x.town), prov: normProv(x.prov), addr: x.street ? titleCase(x.street, false) : null, cp: null,
     price: x.price || null, old: x.old && x.price && x.old > x.price ? x.old : null,
     m2: x.m2 && x.m2 > 5 && x.m2 < 1e7 ? x.m2 : null, hab: x.hab || null, banos: x.banos || null,
     lat: null, lng: null, photos: (x.imgs || []).filter(Boolean), url: x.url, ref: x.id, state,
-    special: state.some((s) => /especial/i.test(s)), promo: /^promoci/i.test(x.title || ''),
+    special, occ: special, promo: /^promoci/i.test(x.title || ''),
   });
 }
 

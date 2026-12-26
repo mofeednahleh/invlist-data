@@ -37,7 +37,7 @@ TOP_GEMS, TOP_RENO, TOP_AUCTIONS = 40, 20, 30
 
 # ── Traps ──────────────────────────────────────────────────────────────────
 TRAP = [
-    ('occupied',      r'ocupad|okupa|sin justo t[ií]tulo|sin t[ií]tulo|usurpad|moratoria de desahucio|en proceso judicial|con impago'),
+    ('occupied',      r'ocupad|okupa|sin justo t[ií]tulo|sin t[ií]tulo|usurpad|moratoria de desahucio|en proceso judicial|con impago|situaci[oó]n especial|situaci[oó]n ocupacional|estado de ocupaci[oó]n'),
     ('no-visit',      r'no se puede visitar|no visitable|sin visita|llaves no disponibles|no se permiten visitas'),
     ('investors',     r's[oó]lo (para )?inversores|exclusivo (para )?inversores|perfil inversor'),
     ('no-possession', r'sin posesi[oó]n|posesi[oó]n pendiente|pendiente de (posesi[oó]n|testimonio|lanzamiento)|pendiente de saneamiento'),
@@ -402,8 +402,11 @@ def num(s):
 
 
 def parse_page(src, html):
-    out = {'desc': '', 'views': None, 'contacts': None, 'saves': None}
+    out = {'desc': '', 'views': None, 'contacts': None, 'saves': None, 'special': False}
     if src == 'solvia':
+        # Solvia marks occupied / no-possession homes as "En situación especial" (enSituacionEspecial = 1/S).
+        sp = re.search(r'enSituacionEspecial(?:&q;|")\s*:\s*(?:&q;|")(\w)', html)
+        out['special'] = bool(sp and sp.group(1) in ('1', 'S'))
         m = re.search(r'"?textoDescripcion"?\s*[:=]\s*"((?:[^"\\]|\\.)*)"', html)
         if m:
             try:
@@ -441,6 +444,9 @@ def check_listings(cands):
             status, html = fetch(r['d']['url'])
             p = parse_page(r['src'], html)
             traps, tenant, reno = classify([p['desc']])
+            if p.get('special'):
+                traps = sorted(set(traps) | {'occupied'})
+                tenant = False
             cache[r['id']] = {'at': NOW.isoformat(), 'ok': bool(p['desc']), 'traps': traps, 'tenant': tenant,
                               'reno': reno, 'views': p['views'], 'contacts': p['contacts'], 'saves': p['saves'],
                               'desc': p['desc'][:600]}
