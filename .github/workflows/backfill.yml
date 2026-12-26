@@ -21,10 +21,19 @@ jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    env:
+      ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      - name: Private archive
+        if: env.ARCHIVE_TOKEN != ''
+        run: |
+          if [ -d archive ] && [ ! -d archive/.git ]; then mv archive /tmp/public-archive; fi
+          rm -rf archive
+          git clone --depth 1 "https://x-access-token:${ARCHIVE_TOKEN}@github.com/mofeednahleh/invlist-archive" archive
+          if [ -d /tmp/public-archive ]; then python3 scripts/archive_merge.py /tmp/public-archive archive; fi
       - name: Past auctions and their results
         continue-on-error: true
         env: { BACKFILL_MIN: '40' }
@@ -33,7 +42,14 @@ jobs:
         run: |
           git config user.name  "invlist-bot"
           git config user.email "admin@invlist.com"
-          git add archive raw/backfill.json
+          if [ -d archive/.git ]; then
+            (cd archive && git config user.name "invlist-bot" && git config user.email "admin@invlist.com" && git add -A \
+              && (git diff --staged --quiet || git commit -qm "Backfill $(date -u +%Y-%m-%d)") && git push -q origin HEAD:main) || { echo "::error::private archive not saved"; exit 1; }
+            git rm -r -q --cached --ignore-unmatch archive
+            git add raw/backfill.json
+          else
+            git add archive raw/backfill.json
+          fi
           if git diff --staged --quiet; then echo "No changes"; exit 0; fi
           git commit -m "Backfill auction results $(date -u +%Y-%m-%d)"
           for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && exit 0; git rebase --abort 2>/dev/null; sleep 10; done

@@ -38,6 +38,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}   # write access to the private invlist-archive repository
     timeout-minutes: 150
     environment:
       name: github-pages
@@ -92,6 +94,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: python3 scripts/land.py
+      - name: Private archive (when the key is set, the archive lives in the private invlist-archive repository)
+        if: env.ARCHIVE_TOKEN != ''
+        run: |
+          if [ -d archive ] && [ ! -d archive/.git ]; then mv archive /tmp/public-archive; fi
+          rm -rf archive
+          git clone --depth 1 "https://x-access-token:${ARCHIVE_TOKEN}@github.com/mofeednahleh/invlist-archive" archive
+          if [ -d /tmp/public-archive ]; then python3 scripts/archive_merge.py /tmp/public-archive archive; fi
       - name: Archive (every bank listing and auction lot ever seen, with full price history)
         continue-on-error: true
         run: python3 scripts/archive.py
@@ -110,11 +119,21 @@ jobs:
         run: |
           git config user.name  "invlist-bot"
           git config user.email "admin@invlist.com"
-          git add data raw pages archive
+          if [ -d archive/.git ]; then
+            # archive is private now: save it there, and keep it out of this public repository
+            (cd archive && git config user.name "invlist-bot" && git config user.email "admin@invlist.com" && git add -A \
+              && (git diff --staged --quiet || git commit -qm "Archive $(date -u +%Y-%m-%d)") && git push -q origin HEAD:main) || echo "::warning::private archive not saved"
+            git rm -r -q --cached --ignore-unmatch archive
+            git add data raw pages
+          else
+            git add data raw pages archive
+          fi
           if git diff --staged --quiet; then echo "No changes"; exit 0; fi
           git commit -m "Refresh data $(date -u +%Y-%m-%d)"
           for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && exit 0; git rebase --abort 2>/dev/null; sleep 10; done
           exit 1
+      - name: Keep the private archive out of the public site
+        run: rm -rf archive
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
