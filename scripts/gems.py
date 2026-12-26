@@ -38,10 +38,10 @@ TOP_GEMS, TOP_RENO, TOP_AUCTIONS = 40, 20, 30
 # ── Traps ──────────────────────────────────────────────────────────────────
 TRAP = [
     ('occupied',      r'ocupad|okupa|sin justo t[ií]tulo|sin t[ií]tulo|usurpad|moratoria de desahucio|en proceso judicial|con impago|situaci[oó]n especial|situaci[oó]n ocupacional|estado de ocupaci[oó]n'),
-    ('no-visit',      r'no se puede visitar|no visitable|sin visita|llaves no disponibles|no se permiten visitas'),
+    ('no-visit',      r'no se puede visitar|no visitable|sin visita|llaves no disponibles|no se permiten visitas|no admite visitas'),
     ('investors',     r's[oó]lo (para )?inversores|exclusivo (para )?inversores|perfil inversor'),
     ('no-possession', r'sin posesi[oó]n|posesi[oó]n pendiente|pendiente de (posesi[oó]n|testimonio|lanzamiento)|pendiente de saneamiento'),
-    ('part-share',    r'proindiviso|pro indiviso|participaci[oó]n del \d|\d+([.,]\d+)?\s?% (del|de la) (pleno )?dominio|se vende (el|un) \d+\s?%|cuota indivisa|se vende una parte'),
+    ('part-share',    r'proindiviso|pro indiviso|participaci[oó]n del \d|\d+([.,]\d+)?\s?% (del|de la) (pleno )?dominio|se vende (el|un) \d+\s?%|cuota indivisa|se vende una parte|coeficiente de participaci[oó]n del suelo'),
     ('several-units', r'varios inmuebles|se venden por separado|lote de \d+'),
     ('bare-ownership',r'nuda propiedad|usufructo'),
     ('social-rent',   r'alquiler social'),
@@ -416,6 +416,10 @@ def parse_page(src, html):
         else:
             m = re.search(r'class="[^"]*descripcion[^"]*"[^>]*>([\s\S]{0,6000}?)</(div|section|p)>', html, re.I)
             out['desc'] = strip_html(m.group(1)) if m else ''
+    elif src == 'aliseda':
+        # Aliseda's description is server-rendered; ruins, land shares and "no visits" are only written there.
+        m = re.search(r'class="description__description[^"]*"[^>]*>([\s\S]{0,6000}?)</div>', html)
+        out['desc'] = strip_html(m.group(1)) if m else ''
     else:
         text = strip_html(html)
         m = re.search(r'Descripci[oó]n(.{20,6000}?)Descargas', text)
@@ -431,8 +435,9 @@ def check_listings(cands):
     path = os.path.join(DATA, 'gemcheck.json')
     cache = load(path, {}) or {}
     fresh = (NOW - timedelta(days=CHECK_DAYS)).isoformat()
-    todo = [r for r in cands if r['src'] in ('solvia', 'servihabitat')
-            and (cache.get(r['id'], {}).get('at', '') < fresh) and r['d'].get('url')]
+    # v2: Solvia's "situación especial" flag and Aliseda descriptions are read; older entries are read again.
+    todo = [r for r in cands if r['src'] in ('solvia', 'servihabitat', 'aliseda')
+            and (cache.get(r['id'], {}).get('at', '') < fresh or cache.get(r['id'], {}).get('v', 1) < 2) and r['d'].get('url')]
     blocks, done, tried = defaultdict(int), 0, 0
     for r in todo:
         if tried >= CHECK_LIMIT:
@@ -447,7 +452,7 @@ def check_listings(cands):
             if p.get('special'):
                 traps = sorted(set(traps) | {'occupied'})
                 tenant = False
-            cache[r['id']] = {'at': NOW.isoformat(), 'ok': bool(p['desc']), 'traps': traps, 'tenant': tenant,
+            cache[r['id']] = {'v': 2, 'at': NOW.isoformat(), 'ok': bool(p['desc']), 'traps': traps, 'tenant': tenant,
                               'reno': reno, 'views': p['views'], 'contacts': p['contacts'], 'saves': p['saves'],
                               'desc': p['desc'][:600]}
             done += 1
