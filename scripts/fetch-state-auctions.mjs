@@ -169,9 +169,11 @@ export function lots(text) {
     }
     const rc = (flat.match(/\b\d{7}[A-Z]{2}\d{4}[A-Z]\d{4}[A-Z]{2}\b/) || flat.match(/\b\d{5}[A-Z]\d{12}[A-Z]{2}\b/) || [])[0] || null;
     const m2 = (flat.match(/(?:superficie[^.\d]{0,40})?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?)\s*(?:m2|m²|metros cuadrados)/i) || [])[1];
-    const start = flat.slice(40).search(/\b(?:finca|urbana[:.]|r[úu]stica|vivienda|local|edificio|inmueble sito|casa sita|una casa|solar|parcela|porci[óo]n de terreno|antigua|antiguo)\b/i);
-    const body = /^\s*[.\-]?\s*(?:LOTE|Lote|\d{1,2}\s*[.\-])/.test(flat) || start < 0 ? flat : flat.slice(40 + start);
-    const desc = body.replace(/^[.\s]+/, '').replace(/^-?\s*(?:LOTE|Lote)\s*(?:n\.?\s?º|nº|n°|núm\.?|número|n\.)?\s*\d+\s*[.:\-–]?\s*/i, '').replace(/^\d{1,2}\s*[.\-]\s+/, '').slice(0, 260);
+    const START = /\b(?:finca urbana|finca r[úu]stica|urbana:|r[úu]stica:|finca clasificada|siguiente finca|vivienda|local (?:comercial|en|situado|sito)|locales|edificio|inmueble sito|casa sita|una casa|solar|parcela|porci[óo]n de terreno|antigu[ao])\b/i;
+    const lead = flat.replace(/^[.\s]*-?\s*(?:LOTE|Lote)\s*(?:n\.?\s?º|nº|n°|núm\.?|número|n\.)?\s*\d+\s*[.:\-–]?\s*/, '').replace(/^\d{1,2}\s*[.\-]\s+/, '');
+    const at = lead.search(START);
+    const body = at >= 0 && at < 600 ? lead.slice(at) : lead;
+    const desc = body.replace(/^siguiente finca[^:]*:\s*/i, '').replace(/^\w/, (c) => c.toUpperCase()).slice(0, 260);
     const town = (flat.match(/(?:municipio|t[ée]rmino municipal|localidad) de ([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñü' \-]{2,40}?)(?=[,.;:(]| con | que | y )/) ||
       flat.match(/\b(?:en|de) ([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ'\- ]{2,30}|[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?: (?:de |del |la |el )?[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+)*) \((?:[A-ZÁÉÍÓÚ][\wáéíóúñ ]+)\)/) || [])[1] || null;
     return { n, desc, val, rounds: rounds.length ? rounds : (val ? [val] : []), dep: dep ? euro(dep) : null, rc, m2: m2 ? euro(m2) : null, town: town ? town.trim() : null, sub: kind(desc) };
