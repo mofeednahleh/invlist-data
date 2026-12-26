@@ -43,7 +43,7 @@ const PROV_WORDS = [...PROVS.map((p) => [fold(p), p]),
 export function bodyOf(dept, title) {
   const d = fold(dept), t = fold(title);
   if (!/subasta|enajenacion|venta/.test(t)) return null;
-  if (/correccion de errores|se corrigen|se modifica|aplazamiento|suspension|anula/.test(t)) return null;
+  if (/correccion de errores|se corrigen|se modifica|aplazamiento|suspension|anula|sin efecto|desestim|exclusion|excluye|rectific|desierta|resultado/.test(t)) return null;
   if (/contrat|servicio de |suministro|adjudicacion del contrato|licitacion del contrato/.test(t)) return null;
   if (/instituto de vivienda, infraestructura y equipamiento/.test(t)) return 'invied';
   if (/gerencia de infraestructuras y equipamiento de la seguridad/.test(t)) return 'giese';
@@ -65,7 +65,7 @@ export function province(text) {
 }
 
 const euro = (s) => +String(s).replace(/\./g, '').replace(',', '.');
-const MONEY = '(\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?|\\d+(?:,\\d{1,2})?)\\s*(?:€|euros|eur\\b)';
+const MONEY = '(\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?|\\d+(?:,\\d{1,2})?)(?:\\.-)?\\s*(?:€|euros|eur\\b)';
 
 export function kind(text) {
   const t = fold(text).slice(0, 400);
@@ -100,9 +100,36 @@ export function closing(text) {
   return null;
 }
 
+/** Lots laid out as a table: LOTE | MUNICIPIO | FINCA | LOCALIZACIÓN | Nº SUBASTA | PRECIO. */
+function tableLots(t) {
+  const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
+  const h = lines.findIndex((l, i) => /^LOTE$/i.test(l) && /^MUNICIPIO$/i.test(lines[i + 1] || ''));
+  if (h < 0) return null;
+  let i = h;
+  while (i < lines.length && !/^PRECIO/i.test(lines[i])) i++;
+  const rows = [];
+  for (i++; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\d{1,3}$/.test(l)) { rows.push([l]); continue; }
+    if (!rows.length) continue;
+    if (rows[rows.length - 1].length > 14 || /^(El |La |Las |Los |Madrid|Teruel|En )/.test(l) && /[a-z]{4,}.*[a-z]{4,}/.test(l) && l.length > 40) break;
+    rows[rows.length - 1].push(l);
+  }
+  const out = rows.map((r) => {
+    const prices = r.filter((x) => new RegExp(`^${MONEY}$`, 'i').test(x)).map((x) => euro(x.match(new RegExp(MONEY, 'i'))[1]));
+    const words = r.slice(1).filter((x) => !new RegExp(`^${MONEY}$`, 'i').test(x) && !/^(primera|segunda|tercera|cuarta)$/i.test(x));
+    const [town, finca, loc] = words;
+    const desc = [finca, loc && `— ${loc}`, town && `(${town})`].filter(Boolean).join(' ');
+    return { n: +r[0], desc, val: prices[0] || null, rounds: prices, dep: null, rc: null, m2: null, town: town || null, sub: kind(`${finca || ''} ${loc || ''}`) };
+  }).filter((x) => x.val);
+  return out.length ? out : null;
+}
+
 /** Split a notice's text into lots and read each one. */
 export function lots(text) {
   const t = text.replace(/\r/g, '').replace(/[ \t]+/g, ' ');
+  const table = tableLots(t);
+  if (table) return table;
   const marks = [...t.matchAll(/(?:^|\n|\.\s)\s*-?\s*(?:LOTE|Lote)\s*(?:n\.?\s?º|nº|n°|núm\.?|número|n\.)?\s*(\d{1,3})\b/g)];
   const parts = [];
   if (marks.length) {
@@ -123,11 +150,15 @@ export function lots(text) {
       .map((m) => [+m[1], euro(m[2])]).sort((a, b) => a[0] - b[0]).map((r) => r[1]);
     let val = rounds[0] || null;
     if (!val) {
-      const m = flat.match(new RegExp(`(?:tipo (?:de )?licitaci[óo]n|precio (?:de )?(?:salida|licitaci[óo]n|venta)|valor de tasaci[óo]n|tasaci[óo]n(?:,? fijada)?(?: en)?|precio m[íi]nimo)[^€\\d]{0,40}${MONEY}`, 'i'));
-      if (m) val = euro(m[1]);
+      // "Tipo de licitación: trescientos noventa mil… euros (390.376 €)" — the figure can come after the amount in words.
+      for (const m of flat.matchAll(new RegExp(`(?:tipo (?:m[íi]nimo )?(?:de )?licitaci[óo]n|precio (?:de )?(?:salida|licitaci[óo]n|venta)|valor de tasaci[óo]n|tasaci[óo]n(?:,? fijada)?|precio m[íi]nimo)([^€]{0,260}?)${MONEY}`, 'gi'))) {
+        const before = flat.slice(Math.max(0, m.index - 70), m.index);
+        if (/garant|fianza|del cinco por ciento|del 5 ?%|por ciento del/i.test(before) || /tipo\s*$/i.test(m[1]) && /garant/i.test(m[1])) continue;
+        val = euro(m[2]); break;
+      }
     }
     let dep = null;
-    for (const m of flat.matchAll(new RegExp(`(?:garant[íi]a|fianza)([^€]{0,90}?)${MONEY}`, 'gi'))) {
+    for (const m of flat.matchAll(new RegExp(`(?:garant[íi]a|fianza)([^€]{0,260}?)${MONEY}`, 'gi'))) {
       if (/tipo\s*$/i.test(m[1])) continue;   // "Tipo de licitación y garantía: tipo 4.577 €" is the price, not the deposit
       dep = m[2]; break;
     }
@@ -205,7 +236,7 @@ async function main() {
       if (!nx) continue;
       const text = noticeText(nx);
       cache.notices[h.id] = { id: h.id, pub: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`, body: bodyOf(h.dept, h.title), title: h.title,
-        prov: province(h.title) || province(text.slice(0, 600)), end: closing(text), html: h.html || `https://www.boe.es/diario_boe/txt.php?id=${h.id}`, pdf: h.pdf, lots: lots(text) };
+        prov: province(h.title) || province(text.slice(0, 600)), end: closing(text), mode: /adjudicaci[óo]n directa|venta directa/i.test(text) ? 'direct' : 'auction', html: h.html || `https://www.boe.es/diario_boe/txt.php?id=${h.id}`, pdf: h.pdf, lots: lots(text) };
       fresh++;
     }
     await sleep(300);
@@ -221,11 +252,18 @@ async function main() {
     const open = n.end ? new Date(n.end) >= now : n.pub >= recent;
     if (!open) continue;
     for (const l of n.lots) {
-      items.push({ id: `${n.id}-${l.n}`, boe: n.id, src: 'state', body: n.body, bodyName: BODY_NAMES[n.body], st: 'live', pub: n.pub, end: n.end, lot: l.n, lots: n.lots.length,
+      items.push({ id: `${n.id}-${l.n}`, boe: n.id, src: 'state', body: n.body, bodyName: BODY_NAMES[n.body], st: 'live', mode: n.mode || 'auction', pub: n.pub, end: n.end, lot: l.n, lots: n.lots.length,
         sub: l.sub, desc: l.desc, val: l.val, min: l.rounds[l.rounds.length - 1] || l.val, rounds: l.rounds, dep: l.dep, rc: l.rc, m2: l.m2, town: l.town, prov: n.prov,
         title: n.title, url: n.html, pdf: n.pdf });
     }
   }
+  // The same property re-announced (next round, new dates): keep the latest notice only.
+  const latest = new Map();
+  for (const it of items.sort((a, b) => (a.pub < b.pub ? 1 : -1))) {
+    const k = it.rc || `${it.body}|${it.prov}|${fold(it.desc).replace(/[^a-z0-9]/g, '').slice(0, 90)}`;
+    if (!latest.has(k)) latest.set(k, it);
+  }
+  items.length = 0; items.push(...latest.values());
   items.sort((a, b) => (a.end || '9') < (b.end || '9') ? -1 : 1);
   const by = {}; for (const i of items) by[i.body] = (by[i.body] || 0) + 1;
   fs.mkdirSync(CACHE.replace(/\/[^/]+$/, ''), { recursive: true });
