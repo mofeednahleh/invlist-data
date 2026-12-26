@@ -27,6 +27,8 @@ RADIUS_KM, RADIUS_FALLBACK_KM = 1.5, 3.0
 SIZE_BAND = (0.6, 1.6)          # comparable homes: 60%–160% of this home's size
 MIN_COMPS = 6
 GEM_RATIO = (0.35, 0.70)        # price per m² vs nearby median: 35–70% = gem
+SOFT_RATIO = (0.50, 0.85)        # home page "soft gems": 15–50% below similar homes nearby
+SOFT_AREA_MIN = 0.85            # …in a part of town no more than 15% below the town's level
 AREA_MIN = 0.95                 # nearby median ÷ town median (same group)
 HOT_CONTACTS, HOT_SAVES = 100, 15
 CHECK_LIMIT, CHECK_DELAY, CHECK_DAYS, MAX_BLOCKS = 220, 2.5, 7, 3
@@ -168,10 +170,12 @@ def stamp_history(items, h):
     print(f'  history stamped on {n} listings')
 
 
-def home_cuts(idx, h):
-    """Home page "price cuts": the newest price drops first (from our own daily price history),
-    topped up with the biggest cuts the banks show against their old price. A seller whose list
-    hasn't refreshed for 10 days is left out, as its homes may already be sold."""
+def home_cuts(idx, h, rows):
+    """Home page "price cuts". Newest price drops first (from our own daily price history),
+    then "soft gems": homes clearly below the local price in a good area (looser than the gem rules).
+    Drops on homes with a known problem (occupied, part share, social rent...) or in a part of
+    town that sells below the town's level are left out, and so are sellers whose list hasn't
+    refreshed for 10 days, as their homes may already be sold."""
     path = os.path.join(DATA, 'bank-home.json')
     home = load(path)
     if not home:
@@ -181,10 +185,16 @@ def home_cuts(idx, h):
         at = m.get('fetchedAt')
         if at and (NOW - datetime.fromisoformat(at.replace('Z', '+00:00'))).days > 10:
             stale.add(src)
+    row = {r['id']: r for r in rows}
+    item = {i['id']: i for i in idx['items']}
     since = (NOW - timedelta(days=14)).date().isoformat()
-    ok = [i for i in idx['items'] if i.get('kind') == 'vivienda' and i.get('photo') and (i.get('price') or 0) >= 25000 and i['src'] not in stale]
     recent = []
-    for i in ok:
+    for i in idx['items']:
+        if i.get('kind') != 'vivienda' or not i.get('photo') or (i.get('price') or 0) < 25000 or i['src'] in stale:
+            continue
+        r = row.get(i['id'])
+        if r and (r['trap'] or (r.get('area') is not None and r['area'] < AREA_MIN)):
+            continue
         ch = (h['items'].get(i['id']) or {}).get('changes') or []
         if not ch:
             continue
@@ -196,9 +206,23 @@ def home_cuts(idx, h):
                 c['old'], c['cut'] = before, round(drop, 3)
             recent.append(c)
     recent.sort(key=lambda c: (c['dropOn'], c['drop']), reverse=True)
-    biggest = sorted((i for i in ok if 0.08 <= (i.get('cut') or 0) < 0.7), key=lambda i: -i['cut'])
+    # "Soft gems": clearly cheaper than similar homes nearby (15–50% below), in a part of town
+    # that's fine even if a bit below the town's level, with no known problem and no works
+    # flagged. Looser than the gem rules on purpose.
+    picks = []
+    for r in rows:
+        i = item.get(r['id'])
+        ratio, area = r.get('ratio'), r.get('area')
+        if not i or not i.get('photo') or (i.get('price') or 0) < 25000 or r['src'] in stale or r['trap'] or r.get('stale') or r.get('reno'):
+            continue
+        if ratio is None or area is None or area < SOFT_AREA_MIN or not (SOFT_RATIO[0] <= ratio <= SOFT_RATIO[1]):
+            continue
+        picks.append(dict(i, soft=True, below=round(1 - ratio, 3), nearm2=round(r['med'])))
+    picks.sort(key=lambda c: -c['below'])
+    # Home page shows 6: the 4 newest drops, then 2 of the best deals; the rest are spares.
+    order = recent[:4] + picks[:2] + recent[4:] + picks[2:]
     per, seen, cuts = defaultdict(int), set(), []
-    for c in recent + biggest:
+    for c in order:
         if c['id'] in seen or per[c['src']] >= 6:
             continue
         seen.add(c['id']); per[c['src']] += 1; cuts.append(c)
@@ -207,8 +231,7 @@ def home_cuts(idx, h):
     home['cuts'] = cuts
     home['cutsAt'] = NOW.isoformat(timespec='seconds')
     save(path, home)
-    print(f'  home price cuts: {sum(1 for c in cuts if c.get("dropOn"))} recent drops + {sum(1 for c in cuts if not c.get("dropOn"))} biggest cuts')
-
+    print(f'  home price cuts: {sum(1 for c in cuts if c.get("dropOn"))} recent drops + {sum(1 for c in cuts if c.get("soft"))} soft gems')
 
 def momentum(hid, h, src_first, d):
     """Recent price cut (+8) and genuinely new listing (+7)."""
@@ -500,7 +523,6 @@ def card(r, score, reasons):
 def main():
     idx, rows = bank_rows()
     hist = update_history(idx['items'])
-    home_cuts(idx, hist)
     tmed = town_medians(rows)
     grid = Grid([r for r in rows if not r['trap']])
 
@@ -567,6 +589,7 @@ def main():
                     'rules': {'radiusKm': RADIUS_KM, 'gemRatio': GEM_RATIO, 'areaMin': AREA_MIN, 'minComps': MIN_COMPS}},
            'gems': gems[:TOP_GEMS], 'reno': reno[:TOP_RENO], 'auctions': auctions}
     save(os.path.join(DATA, 'gems.json'), out)
+    home_cuts(idx, hist, rows)
     print(f'gems {len(gems)} · reno {len(reno)} · auctions {n_auctions} · traps dropped {len(pre_trap)+trapped}')
 
 
