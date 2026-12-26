@@ -105,6 +105,15 @@ export function closing(text) {
   return null;
 }
 
+/** True when only part of the property is sold (a share of it, or bare ownership). */
+export function partShare(text) {
+  const t = fold(text).replace(/\s+/g, ' ');
+  if (/cuota de participacion/.test(t) && !/titularidad|indivis|terceras? partes|mitad/.test(t)) return false;
+  const pct = t.match(/titularidad (?:del?|de un|de una) (\d{1,2}(?:[.,]\d+)?) ?%|(?:^|[^\d])(\d{1,2}(?:[.,]\d+)?) ?% (?:de|del) (?:la|el|una|un|pleno|dominio|vivienda|finca|local|inmueble)/);
+  if (pct && +String(pct[1] || pct[2]).replace(',', '.') < 100 && !/(garantia|fianza|deposito)[^.]{0,40}$/.test(t.slice(Math.max(0, pct.index - 60), pct.index + 1))) return true;
+  return /\b(una|dos|tres|cuatro) (terceras?|cuartas?|quintas?|sextas?|octavas?) partes?\b|\bmitad indivisa\b|\bla mitad (de|del) (la|el)\b|proindivis|pro indiviso|participacion indivisa|cuota indivisa|nuda propiedad|parte indivisa/.test(t);
+}
+
 /** Lots laid out as a table: LOTE | MUNICIPIO | FINCA | LOCALIZACIÓN | Nº SUBASTA | PRECIO. */
 function tableLots(t) {
   const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -176,7 +185,7 @@ export function lots(text) {
     const desc = body.replace(/^siguiente finca[^:]*:\s*/i, '').replace(/^\w/, (c) => c.toUpperCase()).slice(0, 260);
     const town = (flat.match(/(?:municipio|t[ée]rmino municipal|localidad) de ([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñü' \-]{2,40}?)(?=[,.;:(]| con | que | y )/) ||
       flat.match(/\b(?:en|de) ([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ'\- ]{2,30}|[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?: (?:de |del |la |el )?[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+)*) \((?:[A-ZÁÉÍÓÚ][\wáéíóúñ ]+)\)/) || [])[1] || null;
-    return { n, desc, val, rounds: rounds.length ? rounds : (val ? [val] : []), dep: dep ? euro(dep) : null, rc, m2: m2 ? euro(m2) : null, town: town ? town.trim() : null, sub: kind(desc) };
+    return { n, desc, val, rounds: rounds.length ? rounds : (val ? [val] : []), dep: dep ? euro(dep) : null, rc, m2: m2 ? euro(m2) : null, town: town ? town.trim() : null, sub: kind(desc), part: partShare(flat) };
   }).filter((l) => l.val || l.rc || /finca|inmueble|vivienda|local|solar|parcela|casa|edificio/i.test(l.desc));
 }
 
@@ -262,6 +271,7 @@ async function main() {
     if (!open) continue;
     if (n.mode === 'direct') continue;   // direct sales started by one buyer (usually the neighbour): not for our users
     for (const l of n.lots) {
+      if ((l.part ?? partShare(l.desc)) || (n.lots.length === 1 && partShare(n.title))) continue;   // part shares and bare ownership: never shown
       items.push({ id: `${n.id}-${l.n}`, boe: n.id, src: 'state', body: n.body, bodyName: BODY_NAMES[n.body], st: 'live', mode: n.mode || 'auction', pub: n.pub, end: n.end, lot: l.n, lots: n.lots.length,
         sub: l.sub, desc: l.desc, val: l.val, min: l.rounds[l.rounds.length - 1] || l.val, rounds: l.rounds, dep: l.dep, rc: l.rc, m2: l.m2, town: l.town, prov: n.prov,
         title: n.title, url: n.html, pdf: n.pdf });
