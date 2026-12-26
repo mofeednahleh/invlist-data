@@ -139,7 +139,33 @@ def update_history(items):
         h = seed_history()
     apply_snapshot(h['items'], h['srcFirst'], items, TODAY)
     save(path, h)
+    stamp_history(items, h)
     return h
+
+
+def stamp_history(items, h):
+    """Copy each listing's first-seen date and price changes into its own data/b file,
+    so the property page can show them without loading the whole history."""
+    n = 0
+    for it in items:
+        hh = h['items'].get(it['id'])
+        if not hh:
+            continue
+        p = os.path.join(DATA, 'b', f"{it['id']}.json")
+        d = load(p)
+        if not d:
+            continue
+        chg = [c for c in hh['changes'] if c[1] != c[2]]
+        if d.get('seen') == hh['first'] and (d.get('chg') or []) == chg:
+            continue
+        d['seen'] = hh['first']
+        if chg:
+            d['chg'] = chg
+        else:
+            d.pop('chg', None)
+        save(p, d)
+        n += 1
+    print(f'  history stamped on {n} listings')
 
 
 def momentum(hid, h, src_first, d):
