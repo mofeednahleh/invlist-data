@@ -52,6 +52,21 @@ async function lookup(rc14) {
   }
 }
 
+// Built area of one unit (20-character reference), from Catastro's public data (Consulta_DNPRC).
+// Used only when the auction notice gives no size. Returns [m2, use] or 0 when Catastro has nothing.
+async function size(rc20) {
+  const url = 'https://ovc.catastro.meh.es/OVCServWeb/OVCWcfCallejero/COVCCallejero.svc/json/Consulta_DNPRC?RefCat=' + encodeURIComponent(rc20);
+  const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
+  if (r.status === 403 || r.status === 401) throw Object.assign(new Error('HTTP ' + r.status + ' (access refused)'), { final: true });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  const res = j && (j.consulta_dnprcResult || j.Consulta_DNPRCResult);
+  const bi = res && res.bico && res.bico.bi;
+  const debi = bi && bi.debi;
+  const m2 = debi && parseFloat(String(debi.sfc || '').replace(',', '.'));
+  return m2 > 0 ? [m2, debi.luso || ''] : 0;
+}
+
 async function main() {
   const listPath = path.join(dataDir, 'auctions.json');
   const list = JSON.parse(fs.readFileSync(listPath, 'utf8'));
@@ -76,9 +91,28 @@ async function main() {
   fs.mkdirSync(path.dirname(cachePath), { recursive: true });
   fs.writeFileSync(cachePath, JSON.stringify(cache));
 
+  // Sizes for home lots whose notice gives none (cached in <cache>-m2.json, asked once per reference)
+  const sizePath = cachePath.replace(/\.json$/, '') + '-m2.json';
+  const sizes = fs.existsSync(sizePath) ? JSON.parse(fs.readFileSync(sizePath, 'utf8')) : {};
+  const needSize = [...new Set(list.items.filter((x) => x.sub === 'vivienda' && !x.m2 && x.rc && x.rc.length === 20).map((x) => x.rc))].filter((rc) => !(rc in sizes));
+  let sized = 0, sizeErr = 0;
+  for (const rc of needSize) {
+    if (Date.now() - started > 14 * 60 * 1000) break;
+    try { sizes[rc] = await size(rc); sized++; } catch (e) {
+      sizeErr++;
+      if (e.final) { console.log('::warning::Catastro refused the size request (' + e.message + ')'); break; }
+      if (sizeErr > 20) break;
+    }
+    await sleep(250);
+  }
+  fs.writeFileSync(sizePath, JSON.stringify(sizes));
+  console.log(`catastro sizes: asked ${sized}, errors ${sizeErr}, ${needSize.length} needed`);
+
   let placed = 0, rejected = 0;
   for (const it of list.items) {
-    delete it.lat; delete it.lng;
+    delete it.lat; delete it.lng; delete it.m2c;
+    const sz = !it.m2 && it.rc && sizes[it.rc];
+    if (sz && /residencial/i.test(sz[1] || 'residencial')) it.m2c = sz[0];
     const hit = it.rc && cache[it.rc.slice(0, 14)];
     if (!hit) continue;
     const [lat, lng, ldt] = hit;

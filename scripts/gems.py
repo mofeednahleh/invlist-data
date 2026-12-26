@@ -33,7 +33,7 @@ SOFT_AREA_MIN = 0.85            # …in a part of town no more than 15% below th
 AREA_MIN = 0.95                 # nearby median ÷ town median (same group)
 HOT_CONTACTS, HOT_SAVES = 100, 15
 CHECK_LIMIT, CHECK_DELAY, CHECK_DAYS, MAX_BLOCKS = 220, 2.5, 7, 3
-TOP_GEMS, TOP_RENO, TOP_AUCTIONS = 40, 20, 30
+TOP_GEMS, TOP_RENO, TOP_AUCTIONS = 40, 20, 150
 
 # ── Traps ──────────────────────────────────────────────────────────────────
 TRAP = [
@@ -494,15 +494,20 @@ def score_auctions(grid, tmed):
     for x in a['items']:
         if x.get('sub') != 'vivienda' or x.get('st') not in ('live', 'soon', None):
             continue
-        if not x.get('lat') or not x.get('m2') or (x.get('share') or 100) < 100:
+        if (x.get('share') or 100) < 100:
             continue
-        if x.get('m2') < 25 or x.get('m2') > 600:
+        # Location: exact (Catastro) or street-level (CartoCiudad) from the detail file.
+        # Size: the auction's own figure, else Catastro's built area for the reference.
+        d = load(os.path.join(DATA, 'a', f"{x['id']}-{x.get('lot') or 1}.json"), {}) or {}
+        pt, prec = coords({**d, **{k: x[k] for k in ('lat', 'lng') if x.get(k)}})
+        m2 = x.get('m2') or d.get('m2') or x.get('m2c') or d.get('m2c')
+        if not pt or not m2 or m2 < 25 or m2 > 600:
             continue
         # Gems are clean deals only: an occupied home, or one where someone else holds rights
         # (usufruct, lease with rights), stays in the auction list but is never a gem.
         if x.get('pos') in ('occupied', 'rights'):
             continue
-        home = {'id': x['id'], 'pt': (x['lat'], x['lng']), 'm2': x['m2'], 'group': 'flat'}
+        home = {'id': x['id'], 'pt': pt, 'm2': m2, 'group': 'flat'}
         med, n, radius = comps_for(home, grid)
         if not med:
             home['group'] = 'house'
@@ -513,12 +518,13 @@ def score_auctions(grid, tmed):
         area = med / tm[0] if tm else None
         if area is not None and area < AREA_MIN:
             continue
-        market = med * x['m2']
+        market = med * m2
         ceiling = 0.70 * market - (x.get('cargas') or 0)
         if ceiling <= (x.get('min') or 0):
             continue
         out.append({'id': x['id'], 'lot': x.get('lot'), 'lots': x.get('lots'), 'town': x.get('town'), 'prov': x.get('prov'),
-                    'addr': x.get('addr'), 'm2': x['m2'], 'val': x.get('val'), 'min': x.get('min'),
+                    'addr': x.get('addr'), 'm2': m2, 'm2src': None if x.get('m2') or d.get('m2') else 'catastro',
+                    'loc': prec, 'val': x.get('val'), 'min': x.get('min'),
                     'cargas': x.get('cargas') or 0, 'end': x.get('end'), 'pos': x.get('pos'),
                     'market': round(market, -3), 'ceiling': round(ceiling, -3), 'ncomps': n,
                     'area': round(area, 2) if area else None,
