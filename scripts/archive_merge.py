@@ -38,3 +38,5 @@ for name in ('bank.jsonl', 'auctions.jsonl'):
         for k in sorted(b):
             f.write(json.dumps(b[k], ensure_ascii=False, separators=(',', ':')) + '\n')
     print(f'{name}: {added} lines added from the public copy, {len(b)} in total')
+
+# Runs inside the refresh and backfill workflows when ARCHIVE_TOKEN is set.
