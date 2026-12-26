@@ -1,0 +1,17 @@
+name: land-probe
+on:
+  push:
+    branches: [land-probe]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node probe/catastro-wfs.mjs
+      - run: |
+          git config user.name probe-bot; git config user.email probe@invlist.com
+          git add probe/out.json; git commit -m "probe output" || true; git push
