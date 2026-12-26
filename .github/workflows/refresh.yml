@@ -88,6 +88,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: python3 scripts/gems.py
+      - name: Land gems (scarce urban plots, urbanizable, rural with a house or next to town)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 scripts/land.py
       - name: Area pages and monthly report
         continue-on-error: true
         run: python3 scripts/build_pages.py
