@@ -92,6 +92,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: python3 scripts/land.py
+      - name: Archive (every bank listing and auction lot ever seen, with full price history)
+        continue-on-error: true
+        run: python3 scripts/archive.py
+      - name: Auction results (highest bid once an auction ends)
+        continue-on-error: true
+        timeout-minutes: 15
+        run: node scripts/fetch-results.mjs archive/auctions.jsonl
       - name: Area pages and monthly report
         continue-on-error: true
         run: python3 scripts/build_pages.py
@@ -103,7 +110,7 @@ jobs:
         run: |
           git config user.name  "invlist-bot"
           git config user.email "admin@invlist.com"
-          git add data raw pages
+          git add data raw pages archive
           if git diff --staged --quiet; then echo "No changes"; exit 0; fi
           git commit -m "Refresh data $(date -u +%Y-%m-%d)"
           for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && exit 0; git rebase --abort 2>/dev/null; sleep 10; done
