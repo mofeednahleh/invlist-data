@@ -96,11 +96,21 @@ jobs:
         run: python3 scripts/land.py
       - name: Private archive (when the key is set, the archive lives in the private invlist-archive repository)
         if: env.ARCHIVE_TOKEN != ''
+        continue-on-error: true
         run: |
-          if [ -d archive ] && [ ! -d archive/.git ]; then mv archive /tmp/public-archive; fi
-          rm -rf archive
-          git clone --depth 1 "https://x-access-token:${ARCHIVE_TOKEN}@github.com/mofeednahleh/invlist-archive" archive
-          if [ -d /tmp/public-archive ]; then python3 scripts/archive_merge.py /tmp/public-archive archive; fi
+          # Clone from outside this checkout, with no inherited GitHub auth header, so only the archive key is used.
+          rm -rf /tmp/private-archive
+          if (cd /tmp && git -c http.extraheader= -c "http.https://github.com/.extraheader=" clone -q --depth 1 \
+                "https://invlist-bot:${ARCHIVE_TOKEN}@github.com/mofeednahleh/invlist-archive" private-archive) 2>/tmp/clone.err; then
+            if [ -d archive ]; then mv archive /tmp/public-archive; fi
+            mv /tmp/private-archive archive
+            if [ -d /tmp/public-archive ]; then python3 scripts/archive_merge.py /tmp/public-archive archive; fi
+            echo "private archive OK $(date -u +%FT%TZ)" > raw/archive-status.txt
+          else
+            # keep working with the public copy; record why (the key itself never appears in git's messages)
+            { echo "private archive clone FAILED $(date -u +%FT%TZ)"; sed -E 's/(ghp_|github_pat_)[A-Za-z0-9_]+/[key]/g' /tmp/clone.err; } > raw/archive-status.txt
+            echo "::warning::private archive not reachable, using the public copy this run"
+          fi
       - name: Archive (every bank listing and auction lot ever seen, with full price history)
         continue-on-error: true
         run: python3 scripts/archive.py
