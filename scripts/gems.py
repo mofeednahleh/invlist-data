@@ -168,6 +168,48 @@ def stamp_history(items, h):
     print(f'  history stamped on {n} listings')
 
 
+def home_cuts(idx, h):
+    """Home page "price cuts": the newest price drops first (from our own daily price history),
+    topped up with the biggest cuts the banks show against their old price. A seller whose list
+    hasn't refreshed for 10 days is left out, as its homes may already be sold."""
+    path = os.path.join(DATA, 'bank-home.json')
+    home = load(path)
+    if not home:
+        return
+    stale = set()
+    for src, m in (idx.get('meta', {}).get('sources') or {}).items():
+        at = m.get('fetchedAt')
+        if at and (NOW - datetime.fromisoformat(at.replace('Z', '+00:00'))).days > 10:
+            stale.add(src)
+    since = (NOW - timedelta(days=14)).date().isoformat()
+    ok = [i for i in idx['items'] if i.get('kind') == 'vivienda' and i.get('photo') and (i.get('price') or 0) >= 25000 and i['src'] not in stale]
+    recent = []
+    for i in ok:
+        ch = (h['items'].get(i['id']) or {}).get('changes') or []
+        if not ch:
+            continue
+        day, before, after = ch[-1]
+        drop = 1 - after / before if before else 0
+        if day >= since and 0.03 <= drop <= 0.6 and after == i['price']:
+            c = dict(i, drop=round(drop, 3), dropOn=day)
+            if not c.get('old') or c['old'] <= before:
+                c['old'], c['cut'] = before, round(drop, 3)
+            recent.append(c)
+    recent.sort(key=lambda c: (c['dropOn'], c['drop']), reverse=True)
+    biggest = sorted((i for i in ok if 0.08 <= (i.get('cut') or 0) < 0.7), key=lambda i: -i['cut'])
+    per, seen, cuts = defaultdict(int), set(), []
+    for c in recent + biggest:
+        if c['id'] in seen or per[c['src']] >= 6:
+            continue
+        seen.add(c['id']); per[c['src']] += 1; cuts.append(c)
+        if len(cuts) >= 12:
+            break
+    home['cuts'] = cuts
+    home['cutsAt'] = NOW.isoformat(timespec='seconds')
+    save(path, home)
+    print(f'  home price cuts: {sum(1 for c in cuts if c.get("dropOn"))} recent drops + {sum(1 for c in cuts if not c.get("dropOn"))} biggest cuts')
+
+
 def momentum(hid, h, src_first, d):
     """Recent price cut (+8) and genuinely new listing (+7)."""
     pts, why = 0, []
@@ -458,6 +500,7 @@ def card(r, score, reasons):
 def main():
     idx, rows = bank_rows()
     hist = update_history(idx['items'])
+    home_cuts(idx, hist)
     tmed = town_medians(rows)
     grid = Grid([r for r in rows if not r['trap']])
 
