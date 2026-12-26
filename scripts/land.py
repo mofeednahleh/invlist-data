@@ -122,7 +122,8 @@ def page_traps(r, cache):
     if r['src'] not in ('solvia', 'servihabitat', 'aliseda') or not r.get('url'):
         return []
     c = cache.get(r['id'])
-    if c and c.get('at', '') >= (NOW - timedelta(days=14)).isoformat():
+    if c and c.get('v') == 2 and c.get('at', '') >= (NOW - timedelta(days=14)).isoformat():
+        r['house'] = r['house'] or bool(c.get('house'))
         return c['traps']
     if left() < 30:
         return None
@@ -134,7 +135,7 @@ def page_traps(r, cache):
             traps = sorted(set(traps) | {'occupied'})
         if HOUSE_RX.search(p['desc'] or ''):
             r['house'] = True
-        cache[r['id']] = {'at': NOW.isoformat(), 'traps': traps, 'house': bool(r.get('house'))}
+        cache[r['id']] = {'v': 2, 'at': NOW.isoformat(), 'traps': traps, 'house': bool(HOUSE_RX.search(p['desc'] or ''))}
     except Exception as e:
         print('  page error', r['id'], getattr(e, 'code', e))
         return None
