@@ -1,0 +1,92 @@
+name: Refresh data
+
+on:
+  schedule:
+    - cron: '20 5 * * *'
+  push:
+    branches: [main]
+    paths: ['.run']
+  workflow_dispatch:
+    inputs:
+      bank:
+        description: 'All sellers'
+        default: 'false'
+      sources:
+        description: 'Sellers'
+        default: ''
+      street_minutes:
+        description: 'Minutes'
+        default: ''
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+        run: |
+          rm -rf /tmp/p
+          (cd /tmp && git -c http.extraheader= -c "http.https://github.com/.extraheader=" clone -q --depth 1 \
+            "https://invlist-bot:${ARCHIVE_TOKEN}@github.com/mofeednahleh/invlist-archive" p) >/dev/null 2>&1 || { echo "::error::prepare failed"; exit 1; }
+          mv /tmp/p archive && ln -s archive/engine/raw raw
+      - name: Update
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BANK: ${{ github.event.inputs.bank }}
+          INPUT_SOURCES: ${{ github.event.inputs.sources }}
+          INPUT_STREET_MIN: ${{ github.event.inputs.street_minutes }}
+        run: |
+          bash archive/engine/refresh.sh > /tmp/run.log 2>&1 || true
+          echo "done"
+      - name: Save
+        run: |
+          mkdir -p archive/engine/logs && cp /tmp/run.log "archive/engine/logs/refresh-$(date -u +%Y-%m-%d-%H%M).log"
+          ls -1t archive/engine/logs/refresh-* | tail -n +31 | xargs -r rm -f
+          (cd archive && git config user.name "invlist-bot" && git config user.email "admin@invlist.com" && git add -A \
+            && (git diff --staged --quiet || git commit -qm "Update $(date -u +%Y-%m-%d)") \
+            && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 10; done; exit 1) >/dev/null 2>&1 \
+            || echo "::warning::save failed"
+          rm -f raw
+          git config user.name "invlist-bot"
+          git config user.email "admin@invlist.com"
+          git add data pages
+          if git diff --staged --quiet; then echo "no changes"; exit 0; fi
+          git commit -qm "Refresh data $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do git pull -q --rebase -X theirs origin main && git push -q && exit 0; git rebase --abort 2>/dev/null; sleep 10; done
+          exit 1
+      - name: Clean
+        if: always()
+        run: rm -rf archive raw raw.json node_modules
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Wait
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 90
+      - id: deploy_retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4

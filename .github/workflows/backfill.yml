@@ -1,0 +1,47 @@
+name: Update archive
+
+on:
+  schedule:
+    - cron: '40 1 * * *'
+    - cron: '10 9 * * *'
+    - cron: '10 14 * * *'
+    - cron: '10 19 * * *'
+  push:
+    branches: [main]
+    paths: ['.run-archive']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+        run: |
+          git -c http.extraheader= clone -q --depth 1 \
+            "https://invlist-bot:${ARCHIVE_TOKEN}@github.com/mofeednahleh/invlist-archive" archive >/dev/null 2>&1 || { echo "::error::prepare failed"; exit 1; }
+          ln -s archive/engine/raw raw
+      - name: Update
+        run: |
+          bash archive/engine/backfill.sh > /tmp/run.log 2>&1 || true
+          echo "done"
+      - name: Save
+        run: |
+          mkdir -p archive/engine/logs && cp /tmp/run.log "archive/engine/logs/archive-$(date -u +%Y-%m-%d-%H%M).log"
+          ls -1t archive/engine/logs/archive-* | tail -n +31 | xargs -r rm -f
+          (cd archive && git config user.name "invlist-bot" && git config user.email "admin@invlist.com" && git add -A \
+            && (git diff --staged --quiet || git commit -qm "Update $(date -u +%Y-%m-%d)") \
+            && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 10; done; exit 1) >/dev/null 2>&1 \
+            || { echo "::error::save failed"; exit 1; }
